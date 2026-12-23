@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Nothing may leave this machine. This also blocks the usage metrics MediaPipe would send to Google. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; connect-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; form-action 'none'"
+    />
+    <title>Pinch Test</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main>
+      <section class="stage">
+        <div class="video-frame">
+          <div class="mirror">
+            <video id="video" playsinline muted></video>
+            <canvas id="overlay"></canvas>
+          </div>
+          <div id="prompt" class="prompt" aria-live="polite" hidden></div>
+          <div id="message" class="message" role="status"></div>
+          <div id="hint" class="hint" role="status" hidden></div>
+        </div>
+        <div id="lights" class="lights"></div>
+        <div id="results" class="results"></div>
+      </section>
+
+      <aside>
+        <h1>Pinch Test</h1>
+
+        <section>
+          <h2>Run</h2>
+          <label class="field">Hands to test
+            <select id="hands">
+              <option value="right">Right hand</option>
+              <option value="left">Left hand</option>
+              <option value="both">Both hands</option>
+            </select>
+          </label>
+          <label class="field">Prompts
+            <select id="prompts">
+              <option value="singles">Single fingers</option>
+              <option value="mixed">Include doubles</option>
+            </select>
+          </label>
+          <label class="field">Timing input
+            <select id="timing-input">
+              <option value="pinch">Index pinch</option>
+              <option value="space">Space bar (baseline)</option>
+            </select>
+          </label>
+          <div class="buttons">
+            <button id="free-play" type="button" aria-pressed="true">Free play</button>
+            <button id="accuracy" type="button" aria-pressed="false">Accuracy test</button>
+            <button id="timing" type="button" aria-pressed="false">Timing test</button>
+            <button id="export" type="button" disabled>Export results</button>
+          </div>
+          <ol id="runs" class="runs"></ol>
+        </section>
+
+        <section>
+          <h2>Live stats, last 300 frames</h2>
+          <dl id="stats"></dl>
+        </section>
+
+        <section>
+          <h2>Pinch detection</h2>
+          <label class="slider">Press below <output id="press-value"></output>
+            <input id="press" type="range" min="0.05" max="0.6" step="0.01" />
+          </label>
+          <label class="slider">Release above <output id="release-value"></output>
+            <input id="release" type="range" min="0.07" max="0.8" step="0.01" />
+          </label>
+          <label class="check"><input id="doubles" type="checkbox" /> Detect double presses</label>
+          <label class="slider">Second finger below <output id="second-value"></output>
+            <input id="second" type="range" min="0.05" max="0.6" step="0.01" />
+          </label>
+          <label class="check"><input id="smoothing" type="checkbox" /> Smooth over 3 frames (adds delay)</label>
+          <label class="check"><input id="swap" type="checkbox" /> Swap left and right</label>
+        </section>
+
+        <section>
+          <h2>Camera</h2>
+          <label class="field">Device <select id="camera"></select></label>
+          <label class="field">Resolution
+            <select id="resolution">
+              <option value="640x480">640 x 480</option>
+              <option value="1280x720">1280 x 720</option>
+            </select>
+          </label>
+        </section>
+      </aside>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
