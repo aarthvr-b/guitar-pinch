@@ -4,14 +4,14 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Spec:** `.scratch/first-playable/spec.md`
 
-- [ ] The hand input module reports presses and releases (hand, finger, frame time), the hand's joints or that no hand is visible, the time up to which input is complete, loading/ready/error states, and performance measurements
-- [ ] The test page gets all its hand data through this module
-- [ ] The `Note` type is now `Fingering` throughout, so "note" is free for the thing that falls
-- [ ] The test export uses the new name and has a new schema version
-- [ ] Pinch rules and thresholds are unchanged
-- [ ] The existing unit and end-to-end tests pass, changed only where names changed
-- [ ] Type check, lint, unit tests and end-to-end tests all pass
+- [x] The hand input module reports presses and releases (hand, finger, frame time), the hand's joints or that no hand is visible, the time up to which input is complete, loading/ready/error states, and performance measurements
+- [x] The test page gets all its hand data through this module
+- [x] The `Note` type is now `Fingering` throughout, so "note" is free for the thing that falls
+- [x] The test export uses the new name and has a new schema version
+- [x] Pinch rules and thresholds are unchanged
+- [x] The existing unit and end-to-end tests pass, changed only where names changed
+- [x] Type check, lint, unit tests and end-to-end tests all pass

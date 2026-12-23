@@ -1,4 +1,5 @@
-import { isDouble, NOTES, sameTarget, type AccuracyResult, type Note } from './accuracy'
+import { sameTarget, type AccuracyResult } from './accuracy'
+import { FINGERINGS, isDouble, type Fingering } from './fingering'
 import type { PerformanceSummary } from './metrics'
 import type { Finger, Hand, PinchConfig } from './pinch'
 import { extraSpreadVerdict, fingerVerdict, modelTimeVerdict, type Verdict } from './targets'
@@ -29,7 +30,7 @@ export type Run = RunBase &
 export const formatMs = (value: number | null, digits = 0) => (value === null ? '-' : `${value.toFixed(digits)} ms`)
 export const capitalize = (text: string) => text[0]!.toUpperCase() + text.slice(1)
 
-export const noteLabel = (note: Note) => note.replace('+', ' + ')
+export const fingeringLabel = (fingering: Fingering) => fingering.replace('+', ' + ')
 const handsLabel = (hands: HandChoice) => (hands === 'both' ? 'both hands' : `${hands} hand`)
 
 export function runTitle(run: Run): string {
@@ -86,10 +87,10 @@ function scoreTable({ scores }: AccuracyResult): HTMLElement {
     scores.map((s) => {
       const percent = s.prompted > 0 ? (100 * s.correct) / s.prompted : null
       return [
-        `${capitalize(s.hand)} ${noteLabel(s.note)}`, String(s.correct), String(s.wrong), String(s.missed), String(s.extra),
+        `${capitalize(s.hand)} ${fingeringLabel(s.fingering)}`, String(s.correct), String(s.wrong), String(s.missed), String(s.extra),
         percent === null ? '-' : `${percent.toFixed(0)}%`,
         // The brief sets no target for double presses.
-        percent === null || isDouble(s.note) ? '-' : badge(fingerVerdict(s.note as Finger, percent)),
+        percent === null || isDouble(s.fingering) ? '-' : badge(fingerVerdict(s.fingering as Finger, percent)),
       ]
     }),
   )
@@ -99,9 +100,9 @@ function confusionTable({ prompts, scores }: AccuracyResult): HTMLElement {
   const prompted = scores.filter((s) => s.prompted > 0)
   const hands = [...new Set(prompted.map((s) => s.hand))]
   const bothHands = hands.length > 1
-  const columns = hands.flatMap((hand) => NOTES.map((note) => ({ hand, note })))
-  const heading = (hand: Hand, note: Note) =>
-    bothHands ? `${hand[0]!.toUpperCase()} ${noteLabel(note)}` : capitalize(noteLabel(note))
+  const columns = hands.flatMap((hand) => FINGERINGS.map((fingering) => ({ hand, fingering })))
+  const heading = (hand: Hand, fingering: Fingering) =>
+    bothHands ? `${hand[0]!.toUpperCase()} ${fingeringLabel(fingering)}` : capitalize(fingeringLabel(fingering))
   const rows = prompted.map((row) => {
     const own = prompts.filter((p) => sameTarget(p, row))
     const cells = columns.map((column) => {
@@ -110,10 +111,10 @@ function confusionTable({ prompts, scores }: AccuracyResult): HTMLElement {
     })
     const other = own.filter((p) => p.detected && !hands.includes(p.detected.hand)).length
     const none = own.filter((p) => !p.detected).length
-    return [`${capitalize(row.hand)} ${noteLabel(row.note)}`, ...cells, ...(bothHands ? [] : [String(other)]), String(none)]
+    return [`${capitalize(row.hand)} ${fingeringLabel(row.fingering)}`, ...cells, ...(bothHands ? [] : [String(other)]), String(none)]
   })
   return table('Prompted pinch (rows) versus detected pinch (columns)',
-    ['Prompted', ...columns.map((c) => heading(c.hand, c.note)), ...(bothHands ? [] : ['Other hand']), 'None'], rows)
+    ['Prompted', ...columns.map((c) => heading(c.hand, c.fingering)), ...(bothHands ? [] : ['Other hand']), 'None'], rows)
 }
 
 function badge(verdict: Verdict): HTMLElement {

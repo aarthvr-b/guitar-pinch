@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { createTargets, NOTES, recordPress, scoreAccuracy, type Press, type Prompt } from '../src/accuracy'
+import { createTargets, recordPress, scoreAccuracy, type Press, type Prompt } from '../src/accuracy'
+import { FINGERINGS } from '../src/fingering'
 import { assignHands } from '../src/hands'
 import { median, percentile, standardDeviation } from '../src/stats'
 import { BEAT_MS, BEATS, scoreTiming } from '../src/timing'
@@ -8,11 +9,11 @@ describe('accuracy', () => {
   it('prompts every finger ten times per hand', () => {
     const targets = createTargets(['left', 'right'])
     expect(targets).toHaveLength(80)
-    expect(targets.filter((t) => t.hand === 'left' && t.note === 'ring')).toHaveLength(10)
+    expect(targets.filter((t) => t.hand === 'left' && t.fingering === 'ring')).toHaveLength(10)
   })
 
   it('scores correct, wrong, missed and extra presses', () => {
-    const at = (time: number, note: Prompt['note'], hand: Prompt['hand'] = 'right') => ({ time, note, hand })
+    const at = (time: number, fingering: Prompt['fingering'], hand: Prompt['hand'] = 'right') => ({ time, fingering, hand })
     const prompts: Prompt[] = [at(0, 'index'), at(1500, 'ring'), at(3000, 'pinky'), at(4500, 'middle')]
     const presses: Press[] = [
       at(-10, 'index'), // before the test
@@ -26,7 +27,7 @@ describe('accuracy', () => {
     expect(result.prompts.map((p) => p.outcome)).toEqual(['correct', 'wrong', 'missed', 'wrong'])
     expect(result.prompts[0]!.reactionMs).toBe(400)
     expect(result.extras).toEqual([at(700, 'middle')])
-    expect(result.scores.find((s) => s.note === 'middle')).toMatchObject({ prompted: 1, correct: 0, wrong: 1, extra: 1 })
+    expect(result.scores.find((s) => s.fingering === 'middle')).toMatchObject({ prompted: 1, correct: 0, wrong: 1, extra: 1 })
   })
 })
 
@@ -35,7 +36,7 @@ describe('double presses in the accuracy test', () => {
     ({ type: 'press', hand: 'right', finger, time, joins, ratios: null }) as const
 
   it('adds the pairs to the prompts', () => {
-    expect(createTargets(['right'], NOTES)).toHaveLength(60)
+    expect(createTargets(['right'], FINGERINGS)).toHaveLength(60)
   })
 
   it('merges both fingers into one press, in either order', () => {
@@ -44,27 +45,27 @@ describe('double presses in the accuracy test', () => {
     recordPress(presses, event('index', 433, true))
     recordPress(presses, event('index', 900, false))
     expect(presses).toEqual([
-      { hand: 'right', note: 'index+middle', time: 400 },
-      { hand: 'right', note: 'index', time: 900 },
+      { hand: 'right', fingering: 'index+middle', time: 400 },
+      { hand: 'right', fingering: 'index', time: 900 },
     ])
   })
 
   it('counts half a double, or an unwanted double, as wrong', () => {
     const prompts: Prompt[] = [
-      { hand: 'right', note: 'index+middle', time: 0 },
-      { hand: 'right', note: 'index', time: 1500 },
+      { hand: 'right', fingering: 'index+middle', time: 0 },
+      { hand: 'right', fingering: 'index', time: 1500 },
     ]
     const { prompts: results } = scoreAccuracy(prompts, [
-      { hand: 'right', note: 'index', time: 400 },
-      { hand: 'right', note: 'index+middle', time: 1900 },
+      { hand: 'right', fingering: 'index', time: 400 },
+      { hand: 'right', fingering: 'index+middle', time: 1900 },
     ])
     expect(results.map((r) => r.outcome)).toEqual(['wrong', 'wrong'])
   })
 
-  it('keeps a row for extra presses of a note that was never prompted', () => {
-    const at = (time: number, note: Prompt['note']) => ({ hand: 'right' as const, note, time })
+  it('keeps a row for extra presses of a fingering that was never prompted', () => {
+    const at = (time: number, fingering: Prompt['fingering']) => ({ hand: 'right' as const, fingering, time })
     const { scores } = scoreAccuracy([at(0, 'index')], [at(400, 'index'), at(800, 'ring+pinky')])
-    expect(scores.map((s) => [s.note, s.prompted, s.extra])).toEqual([['index', 1, 0], ['ring+pinky', 0, 1]])
+    expect(scores.map((s) => [s.fingering, s.prompted, s.extra])).toEqual([['index', 1, 0], ['ring+pinky', 0, 1]])
   })
 })
 

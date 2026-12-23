@@ -1,15 +1,13 @@
-import { createTargets, fingersOf, NOTES, PROMPT_INTERVAL_MS, recordPress, scoreAccuracy, type Press, type Prompt, type Target } from './accuracy'
-import { CameraError, listCameras, openCamera } from './camera'
-import { assignHands } from './hands'
+import { createTargets, PROMPT_INTERVAL_MS, recordPress, scoreAccuracy, type Press, type Prompt, type Target } from './accuracy'
+import { FINGERINGS, fingersOf } from './fingering'
+import { HandInput, WARM_UP_FRAMES, type CameraChoice, type HandFrame, type HandInputStatus } from './hand-input'
 import { Metrics, watchDisplay } from './metrics'
 import { Metronome } from './metronome'
-import { DEFAULT_CONFIG, FINGERS, HANDS, PinchDetector, type Finger, type Hand, type HandLandmarks, type PinchEvent } from './pinch'
-import { capitalize, el, formatMs, noteLabel, renderRun, runHeadline, runTitle, type HandChoice, type PromptChoice, type RatioSample, type Run } from './results'
+import { DEFAULT_CONFIG, FINGERS, HANDS, type Finger, type Hand, type HandLandmarks, type PinchEvent } from './pinch'
+import { capitalize, el, fingeringLabel, formatMs, renderRun, runHeadline, runTitle, type HandChoice, type PromptChoice, type RatioSample, type Run } from './results'
 import { BEAT_MS, BEATS, COUNT_IN_BEATS, scoreTiming } from './timing'
-import { createTracker, HAND_CONNECTIONS, MEDIAPIPE_VERSION, type Tracker } from './tracker'
+import { HAND_CONNECTIONS, MEDIAPIPE_VERSION } from './tracker'
 
-/** The first frames include shader compilation, so they would distort the statistics. */
-const WARM_UP_FRAMES = 30
 const LIVE_WINDOW_FRAMES = 300
 const COUNTDOWN_MS = 3000
 /** Time after a test for the last frames to come through the camera and model. */
@@ -41,14 +39,13 @@ const buttons = {
   export: $<HTMLButtonElement>('export'),
 }
 
-const detector = new PinchDetector()
+const input = new HandInput(video, { onFrame, onStatus, onReset })
 const live = new Metrics(LIVE_WINDOW_FRAMES)
 const runs: Run[] = []
 let unexported = false
-let tracker: Tracker | null = null
-let trackerError = ''
-let stream: MediaStream | null = null
-let warmUp = WARM_UP_FRAMES
+let inputState: HandInputStatus['state'] = 'starting-camera'
+/** The camera shown as chosen in the device list. */
+let listedTrack: MediaStreamTrack | null = null
 let lastHandSeen = 0
 
 /** The test in progress. Null means free play. */
@@ -81,70 +78,35 @@ for (const hand of HANDS) {
 function showTarget(target: Target | null): void {
   for (const hand of HANDS) {
     for (const finger of FINGERS) {
-      lights[hand][finger].box.classList.toggle('target', target?.hand === hand && fingersOf(target.note).includes(finger))
+      lights[hand][finger].box.classList.toggle('target', target?.hand === hand && fingersOf(target.fingering).includes(finger))
     }
   }
 }
 
 // ---- Frame loop ----
 
-function onFrame(now: number, metadata: VideoFrameCallbackMetadata): void {
-  // Registered before the blocking work. The browser then hands over the newest frame, never a backlog.
-  video.requestVideoFrameCallback(onFrame)
-  if (!tracker || !video.videoWidth) return
-
-  const captureTime = validCaptureTime(metadata.captureTime, now)
-  const frameTime = captureTime ?? now
-
-  const modelStart = performance.now()
-  const detections = tracker.detect(video, now)
-  const modelMs = performance.now() - modelStart
-
-  const hands = assignHands(detections, swap.checked)
-  const wasVisible = HANDS.map((hand) => detector.ratios(hand) !== null)
-  const events = detector.update(hands, video.videoWidth / video.videoHeight, frameTime)
+function onFrame({ time, now, events, hands, ratios, lost, sample }: HandFrame): void {
   for (const event of events) {
     lights[event.hand][event.finger].box.classList.toggle('on', event.type === 'press')
     if (event.type === 'press') session?.onPress(event)
   }
-  const frameToResultMs = performance.now() - frameTime
-
-  if (warmUp > 0) {
-    warmUp--
-  } else {
-    const sample = {
-      now,
-      presentedFrames: metadata.presentedFrames,
-      captureToCallbackMs: captureTime === null ? null : now - captureTime,
-      modelMs,
-      frameToResultMs,
-    }
+  if (sample) {
     live.addFrame(sample)
     session?.metrics.addFrame(sample)
   }
+  for (const hand of HANDS) {
+    const own = ratios[hand]
+    for (const finger of FINGERS) lights[hand][finger].ratio.textContent = own ? own[finger].toFixed(2) : '-'
+    if (!session || !own) continue
+    const [index, middle, ring, pinky] = FINGERS.map((f) => round(own[f], 3)) as [number, number, number, number]
+    session.trace.push([round(time, 1), hand, index, middle, ring, pinky])
+  }
+  if (session) session.handLosses += lost.length
 
-  HANDS.forEach((hand, i) => {
-    const ratios = detector.ratios(hand)
-    for (const finger of FINGERS) lights[hand][finger].ratio.textContent = ratios ? ratios[finger].toFixed(2) : '-'
-    if (!session) return
-    if (ratios) {
-      const [index, middle, ring, pinky] = FINGERS.map((f) => round(ratios[f], 3)) as [number, number, number, number]
-      session.trace.push([round(frameTime, 1), hand, index, middle, ring, pinky])
-    } else if (wasVisible[i]) {
-      session.handLosses++
-    }
-  })
   if (hands.length > 0) lastHandSeen = now
   hint.hidden = now - lastHandSeen < NO_HAND_HINT_MS
   hint.textContent = 'No hand visible. Hold your palm up to the camera.'
   drawHands(hands)
-}
-
-/** Capture times on another clock would corrupt every measurement, so implausible ones are rejected. */
-function validCaptureTime(captureTime: number | undefined, now: number): number | null {
-  if (captureTime === undefined || !Number.isFinite(captureTime)) return null
-  const age = now - captureTime
-  return age > -50 && age < 1000 ? captureTime : null
 }
 
 function drawHands(hands: readonly HandLandmarks[]): void {
@@ -178,7 +140,7 @@ function testedHands(): Hand[] {
 function startAccuracy(): void {
   const startedAt = new Date().toISOString()
   const promptChoice = promptsSelect.value as PromptChoice
-  const targets = createTargets(testedHands(), promptChoice === 'mixed' ? NOTES : FINGERS)
+  const targets = createTargets(testedHands(), promptChoice === 'mixed' ? FINGERINGS : FINGERS)
   const firstPrompt = performance.now() + COUNTDOWN_MS
   const prompts: Prompt[] = []
   const presses: Press[] = []
@@ -194,7 +156,7 @@ function startAccuracy(): void {
       if (next && now >= firstPrompt + prompts.length * PROMPT_INTERVAL_MS) {
         prompts.push({ ...next, time: now })
         showTarget(next)
-        showPrompt(`${capitalize(next.hand)} ${noteLabel(next.note)}`, `${prompts.length} of ${targets.length}`)
+        showPrompt(`${capitalize(next.hand)} ${fingeringLabel(next.fingering)}`, `${prompts.length} of ${targets.length}`)
       } else if (!next && now >= prompts.at(-1)!.time + PROMPT_INTERVAL_MS + GRACE_MS) {
         finish({ ...runBase(startedAt), test: 'accuracy', prompts: promptChoice, result: scoreAccuracy(prompts, presses) })
       }
@@ -205,35 +167,35 @@ function startAccuracy(): void {
 
 async function startTiming(): Promise<void> {
   const startedAt = new Date().toISOString()
-  const input = timingInput.value as 'pinch' | 'space'
+  const timedInput = timingInput.value as 'pinch' | 'space'
   const hands = testedHands()
   const metronome = new Metronome()
   const hits: number[] = []
   const onKey = (event: KeyboardEvent) => {
     if (event.code !== 'Space') return
     event.preventDefault()
-    if (!event.repeat && input === 'space') hits.push(event.timeStamp)
+    if (!event.repeat && timedInput === 'space') hits.push(event.timeStamp)
   }
   let ready = false
   window.addEventListener('keydown', onKey)
 
   const current = begin(buttons.timing, {
     onPress(press) {
-      if (input === 'pinch' && press.finger === 'index' && hands.includes(press.hand)) hits.push(press.time)
+      if (timedInput === 'pinch' && press.finger === 'index' && hands.includes(press.hand)) hits.push(press.time)
     },
     tick(now) {
       if (!ready) return
       metronome.sampleClock()
       const firstBeat = metronome.firstBeatTime()
       const beat = Math.floor((now - firstBeat) / BEAT_MS)
-      const action = input === 'space' ? 'Press space' : 'Pinch index to thumb'
+      const action = timedInput === 'space' ? 'Press space' : 'Pinch index to thumb'
       if (beat < 0) showPrompt(String(Math.max(1, COUNT_IN_BEATS + beat + 1)), `Count-in. ${action} on each low click`)
       else showPrompt(action, `Beat ${Math.min(beat + 1, BEATS)} of ${BEATS}`)
       if (now >= firstBeat + (BEATS - 0.5) * BEAT_MS + GRACE_MS) {
         finish({
           ...runBase(startedAt),
           test: 'timing',
-          input,
+          input: timedInput,
           audioOutputLatencyMs: metronome.outputLatencyMs(),
           result: scoreTiming(firstBeat, hits),
         })
@@ -259,7 +221,8 @@ function begin(button: HTMLButtonElement, test: Pick<Session, 'onPress' | 'tick'
   $('results').replaceChildren()
   session = { ...test, metrics: new Metrics(), trace: [], handLosses: 0 }
   button.blur() // so the space bar cannot click it
-  updateControls(button)
+  activeButton = button
+  updateControls()
   window.scrollTo({ top: 0 })
   return session
 }
@@ -269,17 +232,18 @@ function end(): void {
   session = null
   promptBox.hidden = true
   showTarget(null)
-  updateControls(buttons.freePlay)
+  activeButton = buttons.freePlay
+  updateControls()
 }
 
 function runBase(startedAt: string) {
-  const track = stream?.getVideoTracks()[0]
+  const { track } = input
   return {
     startedAt,
     hands: handsSelect.value as HandChoice,
-    detection: { ...detector.config, swapHands: swap.checked },
+    detection: { ...input.config, swapHands: input.swapHands },
     camera: track ? { label: track.label, settings: track.getSettings() } : null,
-    delegate: tracker?.delegate ?? null,
+    delegate: input.delegate,
     performance: session!.metrics.summary(),
     handLosses: session!.handLosses,
     ratioTrace: session!.trace,
@@ -290,7 +254,7 @@ function finish(run: Run): void {
   end()
   runs.push(run)
   unexported = true
-  updateControls(buttons.freePlay)
+  updateControls()
   $('runs').append(el('li', {}, runTitle(run), el('br'), runHeadline(run)))
   $('results').replaceChildren(renderRun(run, runs))
   $('results').scrollIntoView({ block: 'nearest' })
@@ -307,7 +271,7 @@ function showPrompt(title: string, detail: string): void {
 
 function exportResults(): void {
   const data = {
-    schemaVersion: 2,
+    schemaVersion: 3,
     app: 'pinch-test-browser',
     exportedAt: new Date().toISOString(),
     userAgent: navigator.userAgent,
@@ -323,15 +287,17 @@ function exportResults(): void {
 
 // ---- Controls and stats ----
 
-function updateControls(activeButton: HTMLButtonElement): void {
+/** The button of what is running now. */
+let activeButton = buttons.freePlay
+
+function updateControls(): void {
   for (const button of [buttons.freePlay, buttons.accuracy, buttons.timing]) {
     button.setAttribute('aria-pressed', String(button === activeButton))
   }
   const running = session !== null
-  const cameraReady = tracker !== null && stream !== null
-  buttons.accuracy.disabled = running || !cameraReady
+  buttons.accuracy.disabled = running || !input.ready
   // The space bar baseline needs no camera.
-  buttons.timing.disabled = running || (timingInput.value === 'pinch' && !cameraReady)
+  buttons.timing.disabled = running || (timingInput.value === 'pinch' && !input.ready)
   buttons.export.disabled = running || runs.length === 0
   // Settings must stay constant within a run.
   for (const control of [handsSelect, promptsSelect, timingInput, cameraSelect, resolutionSelect, pressSlider, releaseSlider, doubles, smoothing, swap]) {
@@ -349,16 +315,16 @@ function updateDetection(changed?: HTMLInputElement): void {
     else releaseSlider.valueAsNumber = slider.valueAsNumber + gap
   }
   secondSlider.disabled = !doubles.checked
-  detector.config = {
+  input.config = {
     press: pressSlider.valueAsNumber,
     release: releaseSlider.valueAsNumber,
     doubles: doubles.checked,
     second: secondSlider.valueAsNumber,
     smoothing: smoothing.checked,
   }
-  $('press-value').textContent = detector.config.press.toFixed(2)
-  $('second-value').textContent = detector.config.second.toFixed(2)
-  $('release-value').textContent = detector.config.release.toFixed(2)
+  $('press-value').textContent = input.config.press.toFixed(2)
+  $('second-value').textContent = input.config.second.toFixed(2)
+  $('release-value').textContent = input.config.release.toFixed(2)
 }
 
 const statCells = Object.fromEntries(
@@ -372,7 +338,7 @@ const statCells = Object.fromEntries(
 
 function updateStats(): void {
   const s = live.summary()
-  const settings = stream?.getVideoTracks()[0]?.getSettings()
+  const settings = input.track?.getSettings()
   const set = (name: string, value: string) => (statCells[name]!.textContent = value)
   set('Camera fps', s.cameraFps?.toFixed(1) ?? '-')
   set('Camera mode', settings ? `${settings.width} x ${settings.height} @ ${Math.round(settings.frameRate ?? 0)}` : '-')
@@ -384,7 +350,7 @@ function updateStats(): void {
   set('Dropped display frames', String(s.droppedDisplayFrames))
   set('Frame time source', { captureTime: 'capture time', callbackNow: 'callback', mixed: 'mixed' }[s.timestampSource ?? 'mixed'])
   if (s.timestampSource === null) set('Frame time source', '-')
-  set('Model runs on', tracker?.delegate ?? '-')
+  set('Model runs on', input.delegate ?? '-')
 }
 
 // ---- Start-up ----
@@ -396,62 +362,44 @@ function showMessage(text: string, retry?: () => void): void {
   if (retry) message.append(el('button', { type: 'button', onclick: retry }, 'Try again'))
 }
 
-function clearHands(): void {
-  const events = detector.update([], 1, performance.now())
-  for (const { hand, finger } of events) lights[hand][finger].box.classList.remove('on')
+function onReset(releases: readonly PinchEvent[]): void {
+  for (const { hand, finger } of releases) lights[hand][finger].box.classList.remove('on')
   for (const hand of HANDS) for (const finger of FINGERS) lights[hand][finger].ratio.textContent = '-'
   canvas.clearRect(0, 0, overlay.width, overlay.height)
   hint.hidden = true
 }
 
-async function startCamera(): Promise<void> {
-  stream?.getTracks().forEach((track) => track.stop())
-  stream = null
-  clearHands()
-  updateControls(buttons.freePlay)
-  showMessage('Starting the camera. Allow access if the browser asks.')
-  try {
-    const [width, height] = resolutionSelect.value.split('x').map(Number) as [number, number]
-    const opened = await openCamera(cameraSelect.value, { width, height })
-    const track = opened.getVideoTracks()[0]!
-    track.addEventListener('ended', () => {
-      end()
-      stream = null
-      clearHands()
-      updateControls(buttons.freePlay)
-      showMessage('The camera was disconnected.', () => void startCamera())
-    })
-    video.srcObject = opened
-    await video.play()
-    stream = opened
-    lastHandSeen = performance.now()
-    const cameras = await listCameras()
-    cameraSelect.replaceChildren(...cameras.map((c, i) => el('option', { value: c.deviceId }, c.label || `Camera ${i + 1}`)))
-    cameraSelect.value = track.getSettings().deviceId ?? ''
-    showTrackerStatus()
-  } catch (error) {
-    // Forget the choice, so retrying can fall back to any working camera.
-    cameraSelect.replaceChildren()
-    showMessage(error instanceof CameraError ? error.message : `The camera could not start: ${errorText(error)}`, () => void startCamera())
+function onStatus(status: HandInputStatus): void {
+  const cameraWasOpen = inputState === 'ready' || inputState === 'loading-model'
+  inputState = status.state
+  if (status.state === 'error') {
+    if (cameraWasOpen) end()
+    // The listed devices may be gone, so the next start picks any working camera.
+    if (!input.track) cameraSelect.replaceChildren()
+    showMessage(status.message, status.retry)
+  } else {
+    showMessage({
+      'starting-camera': 'Starting the camera. Allow access if the browser asks.',
+      'loading-model': 'Loading the hand model.',
+      ready: '',
+    }[status.state])
   }
-  updateControls(buttons.freePlay)
+  if (status.state === 'ready') lastHandSeen = performance.now()
+  listCameraDevices()
+  updateControls()
 }
 
-async function loadTracker(): Promise<void> {
-  try {
-    tracker = await createTracker()
-    lastHandSeen = performance.now()
-    updateControls(buttons.freePlay)
-  } catch (error) {
-    trackerError = `The hand model could not load: ${errorText(error)}`
-  }
-  if (stream) showTrackerStatus()
+function listCameraDevices(): void {
+  if (input.track === listedTrack) return
+  listedTrack = input.track
+  if (!listedTrack) return
+  cameraSelect.replaceChildren(...input.cameras.map((c, i) => el('option', { value: c.deviceId }, c.label || `Camera ${i + 1}`)))
+  cameraSelect.value = listedTrack.getSettings().deviceId ?? ''
 }
 
-/** Shown once the camera works. Until then, camera messages take priority. */
-function showTrackerStatus(): void {
-  if (trackerError) showMessage(trackerError, () => location.reload())
-  else showMessage(tracker ? '' : 'Loading the hand model.')
+function chosenCamera(): CameraChoice {
+  const [width, height] = resolutionSelect.value.split('x').map(Number) as [number, number]
+  return { deviceId: cameraSelect.value, size: { width, height } }
 }
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -461,10 +409,11 @@ buttons.freePlay.addEventListener('click', end)
 buttons.accuracy.addEventListener('click', startAccuracy)
 buttons.timing.addEventListener('click', () => void startTiming())
 buttons.export.addEventListener('click', exportResults)
-timingInput.addEventListener('change', () => updateControls(buttons.freePlay))
-cameraSelect.addEventListener('change', () => void startCamera())
-resolutionSelect.addEventListener('change', () => void startCamera())
-for (const input of [pressSlider, releaseSlider, secondSlider, doubles, smoothing]) input.addEventListener('input', () => updateDetection(input))
+timingInput.addEventListener('change', () => updateControls())
+cameraSelect.addEventListener('change', () => void input.useCamera(chosenCamera()))
+resolutionSelect.addEventListener('change', () => void input.useCamera(chosenCamera()))
+for (const control of [pressSlider, releaseSlider, secondSlider, doubles, smoothing]) control.addEventListener('input', () => updateDetection(control))
+swap.addEventListener('input', () => { input.swapHands = swap.checked })
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden || !session) return
   end()
@@ -479,7 +428,7 @@ secondSlider.valueAsNumber = DEFAULT_CONFIG.second
 doubles.checked = DEFAULT_CONFIG.doubles
 releaseSlider.valueAsNumber = DEFAULT_CONFIG.release
 updateDetection()
-updateControls(buttons.freePlay)
+updateControls()
 updateStats()
 setInterval(updateStats, 500)
 watchDisplay((count) => {
@@ -491,9 +440,5 @@ const tick = (now: number) => {
   requestAnimationFrame(tick)
 }
 requestAnimationFrame(tick)
-if ('requestVideoFrameCallback' in video) {
-  video.requestVideoFrameCallback(onFrame)
-  void Promise.all([startCamera(), loadTracker()])
-} else {
-  showMessage('This browser is too old for the test. Use a current version of Chrome or Safari.')
-}
+input.swapHands = swap.checked
+input.start(chosenCamera())

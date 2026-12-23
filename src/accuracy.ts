@@ -1,17 +1,11 @@
 // Accuracy test: prompt order and scoring. Pure logic.
-import { DOUBLES, FINGERS, HANDS, type Finger, type Hand, type PinchEvent } from './pinch'
+import { DOUBLE_FINGERINGS, FINGERINGS, fingersOf, type Fingering } from './fingering'
+import { FINGERS, HANDS, type Hand, type PinchEvent } from './pinch'
 
 export const PROMPT_INTERVAL_MS = 1500
-export const PROMPTS_PER_NOTE = 10
+export const PROMPTS_PER_FINGERING = 10
 
-/** What one pinch plays: a single finger, or a pair such as "index+middle". */
-export type Note = Finger | `${Finger}+${Finger}`
-export const DOUBLE_NOTES: readonly Note[] = DOUBLES.map(([a, b]) => `${a}+${b}` as const)
-export const NOTES: readonly Note[] = [...FINGERS, ...DOUBLE_NOTES]
-export const fingersOf = (note: Note) => note.split('+') as Finger[]
-export const isDouble = (note: Note) => note.includes('+')
-
-export type Target = { hand: Hand; note: Note }
+export type Target = { hand: Hand; fingering: Fingering }
 export type Prompt = Target & { time: number }
 export type Press = Target & { time: number }
 
@@ -20,33 +14,33 @@ export type PromptResult = Prompt & {
   detected: Target | null
   reactionMs: number | null
 }
-export type NoteScore = Target & {
+export type FingeringScore = Target & {
   prompted: number
   correct: number
   wrong: number
   missed: number
-  /** Surplus presses reported for this note, whatever was prompted. */
+  /** Surplus presses reported for this fingering, whatever was prompted. */
   extra: number
 }
-export type AccuracyResult = { prompts: PromptResult[]; extras: Press[]; scores: NoteScore[] }
+export type AccuracyResult = { prompts: PromptResult[]; extras: Press[]; scores: FingeringScore[] }
 
 /** Adds a press event to the list, merging the second finger of a double into the first. */
 export function recordPress(presses: Press[], { hand, finger, joins, time }: PinchEvent): void {
   const first = joins ? presses.findLast((p) => p.hand === hand) : undefined
   if (!first) {
-    presses.push({ hand, note: finger, time })
+    presses.push({ hand, fingering: finger, time })
     return
   }
-  first.note = DOUBLE_NOTES.find((n) => fingersOf(n).includes(finger)) ?? first.note
+  first.fingering = DOUBLE_FINGERINGS.find((f) => fingersOf(f).includes(finger)) ?? first.fingering
 }
 
 export function createTargets(
   hands: readonly Hand[],
-  notes: readonly Note[] = FINGERS,
+  fingerings: readonly Fingering[] = FINGERS,
   random: () => number = Math.random,
 ): Target[] {
   const targets = hands.flatMap((hand) =>
-    notes.flatMap((note) => Array.from({ length: PROMPTS_PER_NOTE }, () => ({ hand, note }))),
+    fingerings.flatMap((fingering) => Array.from({ length: PROMPTS_PER_FINGERING }, () => ({ hand, fingering }))),
   )
   for (let i = targets.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1))
@@ -67,24 +61,24 @@ export function scoreAccuracy(prompts: readonly Prompt[], presses: readonly Pres
     return {
       ...prompt,
       outcome: sameTarget(answer, prompt) ? 'correct' : 'wrong',
-      detected: { hand: answer.hand, note: answer.note },
+      detected: { hand: answer.hand, fingering: answer.fingering },
       reactionMs: answer.time - prompt.time,
     }
   })
 
-  // Notes that were never prompted still get a row if they produced extra presses.
+  // Fingerings that were never prompted still get a row if they produced extra presses.
   const scores = HANDS.flatMap((hand) =>
-    NOTES.map((note): NoteScore => {
-      const own = results.filter((r) => sameTarget(r, { hand, note }))
+    FINGERINGS.map((fingering): FingeringScore => {
+      const own = results.filter((r) => sameTarget(r, { hand, fingering }))
       const count = (outcome: PromptResult['outcome']) => own.filter((r) => r.outcome === outcome).length
       return {
         hand,
-        note,
+        fingering,
         prompted: own.length,
         correct: count('correct'),
         wrong: count('wrong'),
         missed: count('missed'),
-        extra: extras.filter((e) => sameTarget(e, { hand, note })).length,
+        extra: extras.filter((e) => sameTarget(e, { hand, fingering })).length,
       }
     }),
   ).filter((s) => s.prompted > 0 || s.extra > 0)
@@ -92,5 +86,5 @@ export function scoreAccuracy(prompts: readonly Prompt[], presses: readonly Pres
 }
 
 export function sameTarget(a: Target, b: Target): boolean {
-  return a.hand === b.hand && a.note === b.note
+  return a.hand === b.hand && a.fingering === b.fingering
 }

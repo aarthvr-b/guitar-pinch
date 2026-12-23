@@ -69,6 +69,8 @@ for (const [mode, count, title] of [['singles', 40, 'Accuracy, right hand'], ['m
     console.log('accuracy', mode, JSON.stringify(run.result.scores), JSON.stringify(run.performance))
     expect(run.result.prompts).toHaveLength(count)
     expect(run.result.prompts.filter((p: { outcome: string }) => p.outcome === 'correct').length).toBeGreaterThanOrEqual(count - 2)
+    expect(data.schemaVersion).toBe(3)
+    expect(run.result.prompts[0]).toHaveProperty('fingering')
     expect(run.ratioTrace.length).toBeGreaterThan(1000)
     expect(external).toEqual([])
   })
@@ -131,6 +133,41 @@ for (const [name, text] of [['NotAllowedError', 'Camera access is blocked'], ['N
     await page.screenshot({ path: `test-results/${name}.png` })
   })
 }
+
+test('recovers from a camera that fails, then disconnects during a test', async ({ page }) => {
+  await useFakeHand(page)
+  await page.addInitScript(() => {
+    const open = navigator.mediaDevices.getUserMedia
+    let attempts = 0
+    navigator.mediaDevices.getUserMedia = async (constraints) => {
+      if (++attempts === 1) throw new DOMException('', 'NotReadableError')
+      const stream = await open(constraints)
+      window.addEventListener('unplug', () => stream.getVideoTracks()[0]!.dispatchEvent(new Event('ended')), { once: true })
+      return stream
+    }
+  })
+  await page.goto('/')
+  await expect(page.locator('#message')).toContainText('The camera could not start')
+  const ratio = page.locator('.light small').filter({ hasText: /\d/ })
+
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(ratio).toHaveCount(4, { timeout: 30_000 })
+  await expect(page.locator('#message')).toBeEmpty()
+
+  await page.getByRole('button', { name: 'Accuracy test' }).click()
+  await page.evaluate(() => { window.fakePinch = 'index' })
+  await expect(page.locator('.light.on')).toHaveCount(1)
+  await page.evaluate(() => window.dispatchEvent(new Event('unplug')))
+  await expect(page.locator('#message')).toContainText('The camera was disconnected')
+  await expect(page.locator('#prompt')).toBeHidden()
+  await expect(page.locator('.light.on')).toHaveCount(0)
+  await expect(ratio).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Accuracy test' })).toBeDisabled()
+
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(ratio).toHaveCount(4, { timeout: 30_000 })
+  await expect(page.locator('.light.on')).toHaveCount(1)
+})
 
 test("works with Chrome's own capture pipeline and shows the no-hand hint", async ({ baseURL }) => {
   const browser = await chromium.launch({
