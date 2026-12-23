@@ -1,12 +1,13 @@
 import { createTargets, PROMPT_INTERVAL_MS, recordPress, scoreAccuracy, type Press, type Prompt, type Target } from './accuracy'
 import { FINGERINGS, fingersOf } from './fingering'
 import { HandInput, WARM_UP_FRAMES, type CameraChoice, type HandFrame, type HandInputStatus } from './hand-input'
+import { HAND_CONNECTIONS } from './hands'
 import { Metrics, watchDisplay } from './metrics'
 import { Metronome } from './metronome'
 import { DEFAULT_CONFIG, FINGERS, HANDS, type Finger, type Hand, type HandLandmarks, type PinchEvent } from './pinch'
 import { capitalize, el, fingeringLabel, formatMs, renderRun, runHeadline, runTitle, type HandChoice, type PromptChoice, type RatioSample, type Run } from './results'
 import { BEAT_MS, BEATS, COUNT_IN_BEATS, scoreTiming } from './timing'
-import { HAND_CONNECTIONS, MEDIAPIPE_VERSION } from './tracker'
+import { MEDIAPIPE_VERSION } from './tracker'
 
 const LIVE_WINDOW_FRAMES = 300
 const COUNTDOWN_MS = 3000
@@ -117,7 +118,7 @@ function drawHands(hands: readonly HandLandmarks[]): void {
   for (const { hand, landmarks } of hands) {
     canvas.strokeStyle = canvas.fillStyle = hand === 'left' ? '#38bdf8' : '#fb923c'
     canvas.beginPath()
-    for (const { start, end } of HAND_CONNECTIONS) {
+    for (const [start, end] of HAND_CONNECTIONS) {
       canvas.moveTo(landmarks[start]!.x * width, landmarks[start]!.y * height)
       canvas.lineTo(landmarks[end]!.x * width, landmarks[end]!.y * height)
     }
@@ -275,7 +276,7 @@ function exportResults(): void {
     app: 'pinch-test-browser',
     exportedAt: new Date().toISOString(),
     userAgent: navigator.userAgent,
-    model: { library: '@mediapipe/tasks-vision', version: MEDIAPIPE_VERSION, warmUpFramesExcluded: WARM_UP_FRAMES },
+    model: { library: '@mediapipe/tasks-vision', version: MEDIAPIPE_VERSION, thread: 'worker', warmUpFramesExcluded: WARM_UP_FRAMES },
     ratioTraceColumns: ['frameTimeMs', 'hand', ...FINGERS],
     runs,
   }
@@ -350,7 +351,7 @@ function updateStats(): void {
   set('Dropped display frames', String(s.droppedDisplayFrames))
   set('Frame time source', { captureTime: 'capture time', callbackNow: 'callback', mixed: 'mixed' }[s.timestampSource ?? 'mixed'])
   if (s.timestampSource === null) set('Frame time source', '-')
-  set('Model runs on', input.delegate ?? '-')
+  set('Model runs on', input.delegate ? `${input.delegate}, in a worker` : '-')
 }
 
 // ---- Start-up ----

@@ -1,5 +1,6 @@
 import { CameraError, listCameras, openCamera, type Resolution } from './camera'
 import { assignHands } from './hands'
+import { LatestOnly } from './latest-only'
 import type { FrameSample } from './metrics'
 import { HANDS, PinchDetector, type Hand, type HandLandmarks, type PinchConfig, type PinchEvent, type Ratios } from './pinch'
 import { createTracker, type Tracker } from './tracker'
@@ -40,6 +41,17 @@ export type HandInputHandlers = {
 export type CameraChoice = { deviceId: string; size: Resolution }
 export const DEFAULT_CAMERA: CameraChoice = { deviceId: '', size: { width: 640, height: 480 } }
 
+/** A camera frame on its way to the model. */
+type PendingFrame = {
+  frame: VideoFrame
+  time: number
+  now: number
+  captureTime: number | null
+  presentedFrames: number
+  aspect: number
+  cameraStart: number
+}
+
 /** Turns the camera picture into presses and releases. Owns the camera, the hand model and the pinch detector. */
 export class HandInput {
   /** Swaps the left and right labels, for cameras where they come out reversed. */
@@ -56,6 +68,10 @@ export class HandInput {
   private cameraStarts = 0
   private warmUp = WARM_UP_FRAMES
   private newestFrame: number | null = null
+  private readonly pending = new LatestOnly<PendingFrame>(
+    (item) => this.process(item),
+    (item) => item.frame.close(),
+  )
 
   constructor(
     private readonly video: HTMLVideoElement,
@@ -93,7 +109,7 @@ export class HandInput {
   }
 
   start(choice: CameraChoice = DEFAULT_CAMERA): void {
-    if (!('requestVideoFrameCallback' in this.video)) {
+    if (!('requestVideoFrameCallback' in this.video) || !('VideoFrame' in window)) {
       this.handlers.onStatus({ state: 'error', message: 'This browser is too old. Use a current version of Chrome or Safari.' })
       return
     }
@@ -143,7 +159,12 @@ export class HandInput {
 
   private async loadTracker(): Promise<void> {
     try {
-      this.tracker = await createTracker()
+      this.tracker = await createTracker((message) => {
+        this.tracker = null
+        this.trackerError = `The hand model stopped working: ${message}`
+        this.reset()
+        this.reportStatus()
+      })
     } catch (error) {
       this.trackerError = `The hand model could not load: ${errorText(error)}`
     }
@@ -168,21 +189,30 @@ export class HandInput {
   }
 
   private readonly onFrame = (now: number, metadata: VideoFrameCallbackMetadata): void => {
-    // Registered before the blocking work. The browser then hands over the newest frame, never a backlog.
     this.video.requestVideoFrameCallback(this.onFrame)
     const { videoWidth, videoHeight } = this.video
     if (!this.tracker || !this.stream || !videoWidth) return
-
     const captureTime = validCaptureTime(metadata.captureTime, now)
-    const time = captureTime ?? now
+    this.pending.add({
+      frame: new VideoFrame(this.video),
+      time: captureTime ?? now,
+      now,
+      captureTime,
+      presentedFrames: metadata.presentedFrames,
+      aspect: videoWidth / videoHeight,
+      cameraStart: this.cameraStarts,
+    })
+  }
 
-    const modelStart = performance.now()
-    const detections = this.tracker.detect(this.video, now)
-    const modelMs = performance.now() - modelStart
+  private async process({ frame, time, now, captureTime, presentedFrames, aspect, cameraStart }: PendingFrame): Promise<void> {
+    if (!this.tracker) return frame.close()
+    const { hands: detections, modelMs } = await this.tracker.detect(frame, now)
+    // The camera may have stopped or changed in the meantime.
+    if (!this.stream || cameraStart !== this.cameraStarts) return
 
     const hands = assignHands(detections, this.swapHands)
     const visibleBefore = HANDS.filter((hand) => this.detector.ratios(hand) !== null)
-    const events = this.detector.update(hands, videoWidth / videoHeight, time)
+    const events = this.detector.update(hands, aspect, time)
     const ratios = { left: this.detector.ratios('left'), right: this.detector.ratios('right') }
     this.newestFrame = time
 
@@ -192,7 +222,7 @@ export class HandInput {
     } else {
       sample = {
         now,
-        presentedFrames: metadata.presentedFrames,
+        presentedFrames,
         captureToCallbackMs: captureTime === null ? null : now - captureTime,
         modelMs,
         frameToResultMs: performance.now() - time,

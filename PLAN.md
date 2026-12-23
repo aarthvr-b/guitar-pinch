@@ -116,7 +116,7 @@ Right hand accuracy with doubles, same day and camera, at 1280 x 720:
 | Gap between the two fingers of a double | Same camera frame, or one frame apart (about 33 ms), in all 14 correct doubles |
 | Single pinches read as doubles | None |
 | Model time, p95 | 26.6 ms |
-| Lost display frames | 37 per second |
+| Lost display frames | 37 per second. Since moving the model to a Web Worker: 0 |
 
 So timing a double on its second finger is fair.
 

@@ -44,7 +44,11 @@ for (const hand of ['left', 'right'] as const) {
 for (const [mode, count, title] of [['singles', 40, 'Accuracy, right hand'], ['mixed', 60, 'Accuracy with doubles, right hand']] as const) {
   test(`accuracy test (${mode}) scores a player who follows the prompts, and nothing leaves the machine`, async ({ page }) => {
     const external: string[] = []
-    page.on('response', (r) => { if (!/^(http:\/\/localhost|data:|blob:)/.test(r.url())) external.push(r.url()) })
+    // Also sees requests from workers. Stopped here, so a failing test does not send anything either.
+    await page.context().route((url) => /^https?:$/.test(url.protocol) && url.hostname !== 'localhost', (route) => {
+      external.push(route.request().url())
+      return route.abort()
+    })
     await openWithHand(page, 'right')
     await page.locator('#prompts').selectOption(mode)
     await page.evaluate(() => {
@@ -133,6 +137,15 @@ for (const [name, text] of [['NotAllowedError', 'Camera access is blocked'], ['N
     await page.screenshot({ path: `test-results/${name}.png` })
   })
 }
+
+test('explains a hand model that cannot load', async ({ page }) => {
+  await useFakeHand(page)
+  await page.route(/tracker\.worker/, (route) => route.abort())
+  await page.goto('/')
+  await expect(page.locator('#message')).toContainText('The hand model could not load')
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Accuracy test' })).toBeDisabled()
+})
 
 test('recovers from a camera that fails, then disconnects during a test', async ({ page }) => {
   await useFakeHand(page)
