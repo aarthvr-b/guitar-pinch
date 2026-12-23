@@ -25,7 +25,7 @@ export async function openCamera(deviceId: string, size: Resolution): Promise<Me
 function explain(error: unknown): string {
   switch (error instanceof DOMException ? error.name : '') {
     case 'NotAllowedError':
-      return 'Camera access is blocked. Allow it from the camera icon in the address bar, and check System Settings > Privacy & Security > Camera. Then try again.'
+      return 'Camera access is blocked. Allow it from the camera icon in the address bar, and check System Settings\u00a0> Privacy & Security\u00a0> Camera. Then try again.'
     case 'NotFoundError':
     case 'OverconstrainedError':
       return 'No camera found. Connect one, then try again.'

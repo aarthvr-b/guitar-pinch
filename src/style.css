@@ -1,24 +1,6 @@
-:root {
-  color-scheme: dark;
-  --bg: #101216;
-  --panel: #1a1d23;
-  --line: #30353f;
-  --text: #f1f3f6;
-  --muted: #a3abb8;
-  --on: #39ff88;
-  --pass: #4ade80;
-  --borderline: #fbbf24;
-  --fail: #f87171;
-  font: 14px/1.4 system-ui, sans-serif;
-}
-* { box-sizing: border-box; }
-[hidden] { display: none !important; }
-body { margin: 0; background: var(--bg); color: var(--text); }
 main { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 16px; padding: 16px; max-width: 1500px; margin: auto; }
-h1 { font-size: 20px; margin: 0; }
 h2 { font-size: 13px; margin: 0 0 8px; color: var(--muted); font-weight: 600; }
 h3 { font-size: 16px; margin: 0; }
-p { margin: 0; }
 
 .stage { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .video-frame { position: relative; height: calc(100vh - 220px); min-height: 300px; background: #000; border-radius: 8px; overflow: hidden; }
@@ -43,6 +25,7 @@ p { margin: 0; }
 .light.on.target { border-color: #fff; }
 .light.on small { color: #000; }
 
+.title { display: flex; justify-content: space-between; align-items: baseline; }
 aside { display: flex; flex-direction: column; gap: 12px; }
 aside section { background: var(--panel); border-radius: 8px; padding: 12px; }
 .field { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 8px; margin-bottom: 8px; }
@@ -51,13 +34,6 @@ aside section { background: var(--panel); border-radius: 8px; padding: 12px; }
 .check { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .check + .slider { margin-top: 8px; }
 .check input { margin: 0; accent-color: var(--on); }
-select, button { font: inherit; color: var(--text); background: #2a2f38; border: 1px solid #454c59; border-radius: 6px; padding: 6px 8px; min-width: 0; }
-select { width: 100%; }
-button { cursor: pointer; }
-button:hover:not(:disabled) { background: #363c47; }
-button[aria-pressed='true'] { background: var(--text); color: #000; }
-:is(button, select, input):disabled { opacity: 0.45; cursor: default; }
-:focus-visible { outline: 2px solid var(--on); outline-offset: 2px; }
 .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .runs { margin: 0; padding: 0; list-style: none; color: var(--muted); }
 .runs li { margin-top: 8px; }

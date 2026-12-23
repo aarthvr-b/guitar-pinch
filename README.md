@@ -11,6 +11,8 @@ npm run dev
 
 Open the printed `http://localhost` address in Chrome and allow the camera.
 
+This opens the pinch test, described below. The game is being built at `/game.html`: for now it shows an illustrated hand that follows yours.
+
 ## Before testing
 
 1. Close other camera apps. Sit in good light, palms facing the camera, whole hand in view.

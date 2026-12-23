@@ -1,11 +1,13 @@
 import { createTargets, PROMPT_INTERVAL_MS, recordPress, scoreAccuracy, type Press, type Prompt, type Target } from './accuracy'
+import { el } from './dom'
 import { FINGERINGS, fingersOf } from './fingering'
 import { HandInput, WARM_UP_FRAMES, type CameraChoice, type HandFrame, type HandInputStatus } from './hand-input'
+import { showInputStatus } from './input-status'
 import { HAND_CONNECTIONS } from './hands'
 import { Metrics, watchDisplay } from './metrics'
 import { Metronome } from './metronome'
 import { DEFAULT_CONFIG, FINGERS, HANDS, type Finger, type Hand, type HandLandmarks, type PinchEvent } from './pinch'
-import { capitalize, el, fingeringLabel, formatMs, renderRun, runHeadline, runTitle, type HandChoice, type PromptChoice, type RatioSample, type Run } from './results'
+import { capitalize, fingeringLabel, formatMs, renderRun, runHeadline, runTitle, type HandChoice, type PromptChoice, type RatioSample, type Run } from './results'
 import { BEAT_MS, BEATS, COUNT_IN_BEATS, scoreTiming } from './timing'
 import { MEDIAPIPE_VERSION } from './tracker'
 
@@ -356,13 +358,6 @@ function updateStats(): void {
 
 // ---- Start-up ----
 
-function showMessage(text: string, retry?: () => void): void {
-  message.replaceChildren()
-  if (!text) return
-  message.append(el('p', {}, text))
-  if (retry) message.append(el('button', { type: 'button', onclick: retry }, 'Try again'))
-}
-
 function onReset(releases: readonly PinchEvent[]): void {
   for (const { hand, finger } of releases) lights[hand][finger].box.classList.remove('on')
   for (const hand of HANDS) for (const finger of FINGERS) lights[hand][finger].ratio.textContent = '-'
@@ -377,14 +372,8 @@ function onStatus(status: HandInputStatus): void {
     if (cameraWasOpen) end()
     // The listed devices may be gone, so the next start picks any working camera.
     if (!input.track) cameraSelect.replaceChildren()
-    showMessage(status.message, status.retry)
-  } else {
-    showMessage({
-      'starting-camera': 'Starting the camera. Allow access if the browser asks.',
-      'loading-model': 'Loading the hand model.',
-      ready: '',
-    }[status.state])
   }
+  showInputStatus(message, status)
   if (status.state === 'ready') lastHandSeen = performance.now()
   listCameraDevices()
   updateControls()

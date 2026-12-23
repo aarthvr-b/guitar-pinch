@@ -1,4 +1,5 @@
 import { sameTarget, type AccuracyResult } from './accuracy'
+import { el } from './dom'
 import { FINGERINGS, isDouble, type Fingering } from './fingering'
 import type { PerformanceSummary } from './metrics'
 import type { Finger, Hand, PinchConfig } from './pinch'
@@ -129,12 +130,4 @@ function table(caption: string | null, head: string[], rows: (string | HTMLEleme
     el('thead', {}, el('tr', {}, ...head.map((h) => el('th', {}, h)))),
     el('tbody', {}, ...rows.map((row) => el('tr', {}, ...row.map(cell)))),
   )
-}
-
-export function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...children: (string | Node)[]
-): HTMLElementTagNameMap[K] {
-  const element = Object.assign(document.createElement(tag), props)
-  element.append(...children)
-  return element
 }

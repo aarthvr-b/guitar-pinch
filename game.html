@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Nothing may leave this machine. This also blocks the usage metrics MediaPipe would send to Google. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; connect-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; form-action 'none'"
+    />
+    <title>Pinch Game</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/base.css" />
+    <link rel="stylesheet" href="/src/game.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Pinch Game</h1>
+      <a href="/">Pinch test</a>
+    </header>
+    <main>
+      <section class="stage">
+        <div id="message" class="message" role="status"></div>
+        <div id="ready" class="message" hidden>
+          <p class="lead">Ready</p>
+          <p class="detail">Hold up your right hand and touch your thumb to a finger.</p>
+        </div>
+      </section>
+      <section id="hand-panel" class="hand" aria-label="Your hand" hidden>
+        <canvas id="hand"></canvas>
+        <p id="show-hand" role="status" hidden></p>
+      </section>
+    </main>
+    <!-- The camera picture is never shown. It has to be in the page for frames to arrive. -->
+    <video id="video" playsinline muted aria-hidden="true"></video>
+    <script type="module" src="/src/game.ts"></script>
+  </body>
+</html>

@@ -18,6 +18,8 @@ export type HandFrame = {
   events: readonly PinchEvent[]
   /** The joints of every visible hand. Empty when no hand is visible. */
   hands: readonly HandLandmarks[]
+  /** Picture width / height. Joints are 0..1 on each axis, so drawing them needs it. */
+  aspect: number
   /** Thumb-to-fingertip ratios, or null for a hand that is not visible. */
   ratios: Readonly<Record<Hand, Ratios | null>>
   /** Hands that were visible on the previous frame and no longer are. */
@@ -228,7 +230,7 @@ export class HandInput {
         frameToResultMs: performance.now() - time,
       }
     }
-    this.handlers.onFrame({ time, now, events, hands, ratios, lost: visibleBefore.filter((hand) => !ratios[hand]), sample })
+    this.handlers.onFrame({ time, now, events, hands, aspect, ratios, lost: visibleBefore.filter((hand) => !ratios[hand]), sample })
   }
 }
 

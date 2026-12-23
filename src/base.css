@@ -1,0 +1,27 @@
+/* Shared by every page. */
+:root {
+  color-scheme: dark;
+  --bg: #101216;
+  --panel: #1a1d23;
+  --line: #30353f;
+  --text: #f1f3f6;
+  --muted: #a3abb8;
+  --on: #39ff88;
+  --pass: #4ade80;
+  --borderline: #fbbf24;
+  --fail: #f87171;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); }
+h1 { font-size: 20px; margin: 0; }
+p { margin: 0; }
+select, button { font: inherit; color: var(--text); background: #2a2f38; border: 1px solid #454c59; border-radius: 6px; padding: 6px 8px; min-width: 0; }
+select { width: 100%; }
+button { cursor: pointer; }
+button:hover:not(:disabled) { background: #363c47; }
+button[aria-pressed='true'] { background: var(--text); color: #000; }
+:is(button, select, input):disabled { opacity: 0.45; cursor: default; }
+:focus-visible { outline: 2px solid var(--on); outline-offset: 2px; }
+a { color: var(--text); text-underline-offset: 3px; }
