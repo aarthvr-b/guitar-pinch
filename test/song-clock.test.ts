@@ -30,6 +30,25 @@ describe('SongClock', () => {
     expect(clock.toSongTime(9100)).toBe(600)
   })
 
+  it('tells what the player did while the song played from what they did while it stood still', () => {
+    const clock = new SongClock(-1000)
+    expect(clock.toInputTime(5000)).toBeNull()
+    clock.sample(100, 1100)
+    expect(clock.toInputTime(1500)).toBe(500)
+    clock.hold(2000)
+    // Made just before the pause, and reported during it.
+    expect(clock.toInputTime(1990)).toBe(990)
+    expect(clock.toInputTime(2010)).toBeNull()
+    clock.release(9000)
+    // Pausing again before the sound is back changes nothing.
+    clock.hold(9100)
+    expect(clock.toInputTime(9050)).toBeNull()
+    clock.release(9200)
+    clock.sample(1010, 9510)
+    expect(clock.toInputTime(9400)).toBeNull()
+    expect(clock.toInputTime(9600)).toBe(1100)
+  })
+
   it('follows slow drift between the two clocks', () => {
     const clock = new SongClock(0)
     for (let t = 1; t < 60_000; t += 16) clock.sample(t, 1000 + t * 1.0005)

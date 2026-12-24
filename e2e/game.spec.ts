@@ -209,6 +209,26 @@ declare global {
   }
 }
 
+/** The drawn hand needs about this long to close, so it has to start before the note is due. */
+const CLOSING_MS = 115
+
+/** Plays the rest of the song by watching the progress bar, as a player listens to the music. */
+const playSong = (page: Page) => page.evaluate(async (closingMs) => {
+  const chart = await (await fetch('/songs/ode-to-joy.json')).json()
+  const notes = chart.difficulties.easy.map((note: { beat: number; fingering: string }) => ({
+    time: chart.offsetMs + (note.beat * 60_000) / chart.tempos[0].bpm,
+    fingering: note.fingering,
+  }))
+  const bar = document.getElementById('progress') as HTMLProgressElement
+  const play = () => {
+    const now = bar.value * 1000 + closingMs
+    window.fakePinch = notes.find(({ time }: { time: number }) => now >= time && now < time + 250)?.fingering ?? 'none'
+    if (document.getElementById('finished')!.hidden) setTimeout(play, 5)
+    else window.fakePinch = 'none'
+  }
+  play()
+}, CLOSING_MS)
+
 const progress = (page: Page) => page.locator('#progress').evaluate((bar) => (bar as HTMLProgressElement).value)
 
 test('the demo song plays, pauses, resumes and ends, in step with its sound', async ({ page }) => {
@@ -274,14 +294,30 @@ test('the demo song plays, pauses, resumes and ends, in step with its sound', as
   await page.setViewportSize({ width: 600, height: 800 })
   await page.screenshot({ path: 'test-results/game-playing-600x800.png' })
   await page.setViewportSize({ width: 1440, height: 800 })
+
+  await playSong(page)
+  await page.waitForTimeout(12_000)
+  await expect(page.locator('#score')).not.toHaveText('0')
+  await page.screenshot({ path: 'test-results/game-score.png' })
   await expect.poll(() => progress(page), { timeout: 70_000, intervals: [1000] }).toBeGreaterThan(58)
   expect(await drift()).toBeLessThan(0.06)
 
   await expect(page.getByText('Song finished')).toBeVisible({ timeout: 10_000 })
+  const [hits, notes] = (await page.locator('#final-hits').textContent())!.split(' of ').map(Number)
+  const score = Number((await page.locator('#final-score').textContent())!.replace(',', ''))
+  const longest = Number(await page.locator('#final-combo').textContent())
+  console.log(`hit ${hits} of ${notes}, score ${score}, longest combo ${longest}`)
+  expect(notes).toBe(73)
+  expect(hits).toBeGreaterThan(notes! / 2)
+  expect(score).toBeGreaterThanOrEqual(hits! * 50)
+  expect(longest).toBeLessThanOrEqual(hits!)
   await page.screenshot({ path: 'test-results/game-finished.png' })
+  await page.setViewportSize({ width: 600, height: 800 })
+  await page.screenshot({ path: 'test-results/game-finished-600x800.png' })
   await page.getByRole('button', { name: 'Play again' }).click()
   await expect.poll(() => progress(page)).toBeGreaterThan(0.2)
   expect(await progress(page)).toBeLessThan(3)
+  await expect(page.locator('#score')).toHaveText('0')
   // More than a minute has passed, which is when MediaPipe would report its usage.
   expect(external).toEqual([])
 })

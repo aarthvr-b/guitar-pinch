@@ -26,6 +26,11 @@
           <span id="time" class="time"></span>
           <button id="pause" type="button">Pause</button>
         </div>
+        <dl class="score">
+          <div><dt>Score</dt><dd id="score"></dd></div>
+          <div><dt>Combo</dt><dd id="combo"></dd></div>
+          <div><dt>Multiplier</dt><dd id="multiplier"></dd></div>
+        </dl>
       </section>
       <section class="stage" aria-label="Lanes">
         <canvas id="lanes" hidden></canvas>
@@ -52,6 +57,11 @@
         </div>
         <div id="finished" class="message" hidden>
           <p class="lead">Song finished</p>
+          <dl class="results">
+            <dt>Score</dt><dd id="final-score"></dd>
+            <dt>Notes hit</dt><dd id="final-hits"></dd>
+            <dt>Longest combo</dt><dd id="final-combo"></dd>
+          </dl>
           <button id="again" type="button" class="primary">Play again</button>
           <p class="detail pinch-hint" hidden>or pinch your right index finger</p>
         </div>

@@ -1,6 +1,7 @@
-// Draws the four lanes, the hit line and the falling notes.
+// Draws the four lanes, the hit line, the falling notes and what became of them.
 import type { ChartNote } from './chart'
 import { fingersOf } from './fingering'
+import type { Game } from './game-rules'
 import { LANE_COLORS } from './lane-colors'
 import { notePosition } from './note-position'
 import { FINGERS, type Finger } from './pinch'
@@ -9,17 +10,25 @@ const LINE = '#30353f'
 const HIT_LINE = '#6b7484'
 const LABEL = '#a3abb8'
 const TARGET = '#14161b'
+const MISSED = '#5b6371'
 const LABEL_FONT = '13px system-ui, sans-serif'
 /** From the hit line to the bottom, in pixels: room for the finger names. */
 const BELOW_HIT_LINE = 72
 const NOTE_HEIGHT = 26
+const MARK_MS = 350
+
+/** Shown for a moment on a finger's target: a burst for a hit, a cross for a stray stroke. */
+export type Mark = { type: 'hit' | 'stray'; finger: Finger; at: number }
 
 export type LanesView = {
-  notes: readonly ChartNote[]
+  game: Game
   songTime: number
   leadMs: number
   /** Fingers that are down. */
   pinched: ReadonlySet<Finger>
+  marks: readonly Mark[]
+  /** The time that marks are measured against. */
+  now: number
 }
 
 export function drawLanes(g: CanvasRenderingContext2D, view: LanesView, width: number, height: number): void {
@@ -55,18 +64,59 @@ export function drawLanes(g: CanvasRenderingContext2D, view: LanesView, width: n
     g.fillText(finger[0]!.toUpperCase() + finger.slice(1), (i + 0.5) * lane, hitY + BELOW_HIT_LINE / 2 + 6)
   })
 
-  for (const note of view.notes) {
+  view.game.notes.forEach((note, i) => {
+    const state = view.game.stateOf(i)
     const y = noteY(note, view, hitY)
-    if (y < -NOTE_HEIGHT || y > height + NOTE_HEIGHT) continue
+    if (state === 'hit' || y < -NOTE_HEIGHT || y > height + NOTE_HEIGHT) return
+    const missed = state === 'missed'
     for (const finger of fingersOf(note.fingering)) {
       pill(g, FINGERS.indexOf(finger) * lane, lane, y)
-      g.fillStyle = LANE_COLORS[finger]
+      g.fillStyle = missed ? TARGET : LANE_COLORS[finger]
       g.fill()
-      g.strokeStyle = '#fff'
+      g.strokeStyle = missed ? MISSED : '#fff'
       g.lineWidth = 2
       g.stroke()
     }
+  })
+
+  for (const { type, finger, at } of view.marks) {
+    const age = (view.now - at) / MARK_MS
+    if (age < 0 || age >= 1) continue
+    const x = FINGERS.indexOf(finger) * lane
+    if (type === 'hit') drawBurst(g, x, lane, hitY, LANE_COLORS[finger], age)
+    else drawCross(g, x + lane / 2, hitY, age)
   }
+}
+
+/** The note flashes where it was hit, and a ring spreads out from it. */
+function drawBurst(g: CanvasRenderingContext2D, x: number, lane: number, y: number, color: string, age: number): void {
+  const spread = 1 - (1 - age) ** 3
+  g.save()
+  g.globalAlpha = 1 - age
+  pill(g, x, lane, y)
+  g.fillStyle = '#fff'
+  g.fill()
+  pill(g, x, lane, y, spread * lane * 0.13)
+  g.strokeStyle = color
+  g.lineWidth = 6 * (1 - age) + 1
+  g.stroke()
+  g.restore()
+}
+
+function drawCross(g: CanvasRenderingContext2D, x: number, y: number, age: number): void {
+  const arm = NOTE_HEIGHT * 0.26
+  g.save()
+  g.globalAlpha = Math.min(1, 2 * (1 - age))
+  g.beginPath()
+  g.moveTo(x - arm, y - arm)
+  g.lineTo(x + arm, y + arm)
+  g.moveTo(x + arm, y - arm)
+  g.lineTo(x - arm, y + arm)
+  g.strokeStyle = '#fff'
+  g.lineWidth = 3.5
+  g.lineCap = 'round'
+  g.stroke()
+  g.restore()
 }
 
 /** Notes start just above the top edge, so that they are visible for exactly the lead time. */
@@ -83,9 +133,10 @@ function lightLane(g: CanvasRenderingContext2D, x: number, width: number, hitY: 
   g.fillRect(x, 0, width, hitY)
 }
 
-/** Starts the outline of a note in the lane at x, centred on y. */
-function pill(g: CanvasRenderingContext2D, x: number, laneWidth: number, y: number): void {
-  const width = laneWidth * 0.72
+/** Starts the outline of a note in the lane at x, centred on y, and larger by grow on every side. */
+function pill(g: CanvasRenderingContext2D, x: number, laneWidth: number, y: number, grow = 0): void {
+  const width = laneWidth * 0.72 + 2 * grow
+  const height = NOTE_HEIGHT + 2 * grow
   g.beginPath()
-  g.roundRect(x + (laneWidth - width) / 2, y - NOTE_HEIGHT / 2, width, NOTE_HEIGHT, NOTE_HEIGHT / 2)
+  g.roundRect(x + (laneWidth - width) / 2, y - height / 2, width, height, height / 2)
 }

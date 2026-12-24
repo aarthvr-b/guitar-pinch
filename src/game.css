@@ -10,6 +10,13 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 480px) min
 #pause { min-width: 80px; }
 /* Keeps its place, so the panel does not change size. */
 #pause:disabled { visibility: hidden; }
+.score { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0; padding-top: 12px; border-top: 1px solid var(--line); }
+.score div:first-child { grid-column: 1 / -1; }
+.score dt { color: var(--muted); }
+.score dd { margin: 0; font-size: 28px; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; }
+.score div:first-child dd { font-size: 44px; }
+/* Lights up while it is worth something. */
+#multiplier.raised { color: var(--on); }
 progress { appearance: none; display: block; width: 100%; height: 6px; border: 0; border-radius: 3px; overflow: hidden; background: var(--line); }
 progress::-webkit-progress-bar { background: var(--line); }
 progress::-webkit-progress-value { background: var(--text); }
@@ -27,11 +34,16 @@ progress::-moz-progress-bar { background: var(--text); }
 .message .lead { font-size: 24px; font-weight: 600; }
 .message button { padding: 8px 16px; }
 .message .detail { color: var(--muted); }
+.results { display: grid; grid-template-columns: auto auto; gap: 6px 32px; margin: 8px 0 12px; text-align: left; }
+.results dt { color: var(--muted); }
+.results dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .speed { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; width: 240px; margin-top: 20px; font-size: 14px; text-align: left; }
 .speed output { font-variant-numeric: tabular-nums; }
 .speed span { color: var(--muted); font-size: 12px; }
 /* The value is how long a note is visible, so faster is the lower end. Right to left puts it on the right. */
-.speed input { grid-column: 1 / -1; width: 100%; margin: 4px 0; direction: rtl; accent-color: var(--text); }
+.speed input { grid-column: 1 / -1; width: 100%; margin: 4px 0; direction: rtl; appearance: none; height: 16px; background: linear-gradient(var(--line), var(--line)) center / 100% 6px no-repeat; border-radius: 3px; cursor: pointer; }
+.speed input::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--text); }
+.speed input::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--text); }
 /* The dot has the colour the index fingertip lights up in. */
 .pinch-hint::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: #22c55e; }
 
@@ -47,6 +59,9 @@ video { position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; p
   header { padding: 12px 16px; }
   .song, .stage, .hand { grid-column: 1; }
   .song { grid-row: 1; width: 100%; padding: 12px 16px; gap: 8px; }
+  .score { grid-template-columns: 2fr 1fr 1fr; padding-top: 8px; }
+  .score div:first-child { grid-column: auto; }
+  .score dd, .score div:first-child dd { font-size: 22px; }
   .stage { grid-row: 2; }
   .hand { grid-row: 3; }
   .hand { width: 200px; justify-self: end; }

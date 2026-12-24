@@ -103,4 +103,9 @@ export class SongPlayer {
   toSongTime(performanceTime: number): number {
     return this.clock.toSongTime(performanceTime)
   }
+
+  /** The song time at which the player did something, or null if the song was not playing then. */
+  toInputTime(performanceTime: number): number | null {
+    return this.clock.toInputTime(performanceTime)
+  }
 }

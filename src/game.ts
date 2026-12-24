@@ -1,9 +1,11 @@
 import { el } from './dom'
+import { fingersOf } from './fingering'
 import { HandFigure, placeJoints } from './hand-figure'
 import { HandInput, type HandFrame, type HandInputStatus } from './hand-input'
 import { showInputStatus } from './input-status'
-import type { Finger, Hand, Point } from './pinch'
-import { drawLanes } from './lanes'
+import { FINGERS, type Finger, type Hand, type Point } from './pinch'
+import { Game, type GameEvent } from './game-rules'
+import { drawLanes, type Mark } from './lanes'
 import { LEAD_TIME } from './note-position'
 import { soundAllowed } from './sound-permission'
 import { loadSong, SongError, SongPlayer, type Song } from './song-player'
@@ -13,8 +15,10 @@ const PLAYING_HAND: Hand = 'right'
 const NO_HAND_MS = 1000
 /** The finger that presses the button on screen, so the player need not reach for the mouse. */
 const BUTTON_FINGER: Finger = 'index'
-/** A panel ignores pinches this long, so that one meant for the last note does not press its button. */
-const BUTTON_DELAY_MS = 1000
+/** How long a panel ignores pinches. After playing, one meant for the last note must not press its button. */
+const BUTTON_DELAY_MS = { ready: 0, paused: 1000, finished: 1000 }
+/** If the camera falls silent this long, the song clock decides which notes are missed. */
+const NO_FRAMES_MS = 500
 const DIFFICULTY = 'easy'
 const SONG_URL = `${import.meta.env.BASE_URL}songs/ode-to-joy.json`
 
@@ -43,6 +47,10 @@ let inputStatus: HandInputStatus = { state: 'starting-camera' }
 let song: Song | null = null
 let songError: SongError | null = null
 let player: SongPlayer | null = null
+/** The song being played, or the last one that was. */
+let game: Game | null = null
+let marks: Mark[] = []
+let lastFrameAt = 0
 /** What the player is doing. "ready" waits for the start button. */
 let phase: 'ready' | 'playing' | 'paused' | 'finished' = 'ready'
 /** The panel with a button that is on screen, and since when. */
@@ -51,16 +59,21 @@ let canStartByPinch = false
 
 const input = new HandInput($<HTMLVideoElement>('video'), { onFrame, onStatus, onReset })
 
-function onFrame({ now, events, hands, aspect }: HandFrame): void {
+function onFrame({ time, now, events, hands, aspect }: HandFrame): void {
+  lastFrameAt = performance.now()
+  // Null while the song stands still, so pinches made during a pause are not judged.
+  const songTime = player?.toInputTime(time) ?? null
   for (const event of events) {
     if (event.hand !== PLAYING_HAND) continue
     if (event.type === 'press') {
       pinched.add(event.finger)
+      if (songTime !== null) onGameEvents(game!.press(event.finger, songTime))
       if (event.finger === BUTTON_FINGER) pressPanelButton(event.time)
     } else {
       pinched.delete(event.finger)
     }
   }
+  if (songTime !== null) onGameEvents(game!.completeUntil(songTime))
   const own = hands.find((h) => h.hand === PLAYING_HAND)
   if (own) {
     hand = { joints: own.landmarks, aspect }
@@ -118,7 +131,7 @@ function showPhase(): void {
 
 /** A pinch presses the button on screen, as a click would. */
 function pressPanelButton(time: number): void {
-  if (panel && canStartByPinch && time >= panel.since + BUTTON_DELAY_MS) buttons[panel.name].click()
+  if (panel && canStartByPinch && time >= panel.since + BUTTON_DELAY_MS[panel.name]) buttons[panel.name].click()
 }
 
 function setCanStartByPinch(allowed: boolean): void {
@@ -156,6 +169,9 @@ async function startSong(): Promise<void> {
   if (!song || phase === 'playing') return
   const next = new SongPlayer(song.audio)
   player = next
+  game = new Game(song.chart.difficulties[DIFFICULTY]!)
+  marks = []
+  showScore()
   phase = 'playing'
   progress.max = next.durationMs / 1000
   showPosition(next)
@@ -184,6 +200,32 @@ function finishSong(next: 'ready' | 'finished'): void {
   showPhase()
 }
 
+function onGameEvents(events: readonly GameEvent[]): void {
+  if (events.length === 0) return
+  const at = performance.now()
+  for (const event of events) {
+    // A missed note turns grey, which needs no mark.
+    if (event.type === 'hit') for (const finger of fingersOf(event.note.fingering)) marks.push({ type: 'hit', finger, at })
+    else if (event.type === 'stray') marks.push({ type: 'stray', finger: event.finger, at })
+  }
+  marks = marks.slice(-FINGERS.length)
+  showScore()
+}
+
+function showScore(): void {
+  if (!game) return
+  setText($('score'), game.score.toLocaleString('en'))
+  setText($('combo'), String(game.combo))
+  setText($('multiplier'), `${game.multiplier}x`)
+  $('multiplier').classList.toggle('raised', game.multiplier > 1)
+}
+
+function showResults({ score, notesHit, notes, longestCombo }: Game): void {
+  $('final-score').textContent = score.toLocaleString('en')
+  $('final-hits').textContent = `${notesHit} of ${notes.length}`
+  $('final-combo').textContent = String(longestCombo)
+}
+
 function showPosition(playing: SongPlayer): void {
   const position = Math.min(Math.max(playing.toSongTime(performance.now()), 0), playing.durationMs) / 1000
   progress.value = position
@@ -197,12 +239,13 @@ function fitCanvas(canvas: HTMLCanvasElement): void {
 }
 
 function drawSong(): void {
-  if (!song || !player) return
+  if (!game || !player) return
+  const now = performance.now()
   const scale = devicePixelRatio
   lanesContext.setTransform(scale, 0, 0, scale, 0, 0)
   drawLanes(
     lanesContext,
-    { notes: song.chart.difficulties[DIFFICULTY]!, songTime: player.toSongTime(performance.now()), leadMs: speed.valueAsNumber * 1000, pinched },
+    { game, songTime: player.toSongTime(now), leadMs: speed.valueAsNumber * 1000, pinched, marks, now },
     lanesCanvas.width / scale,
     lanesCanvas.height / scale,
   )
@@ -224,8 +267,14 @@ function tick(): void {
   if (!player) return
   player.sampleClock()
   showPosition(player)
+  const now = performance.now()
+  if (game && phase === 'playing' && now - lastFrameAt >= NO_FRAMES_MS) onGameEvents(game.completeUntil(player.toSongTime(now)))
   drawSong()
-  if (player.toSongTime(performance.now()) >= player.durationMs) finishSong('finished')
+  if (game && player.toSongTime(now) >= player.durationMs) {
+    game.completeUntil(Infinity)
+    showResults(game)
+    finishSong('finished')
+  }
 }
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))

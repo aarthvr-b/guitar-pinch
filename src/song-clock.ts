@@ -13,17 +13,22 @@ export class SongClock {
   private offsets: number[] = []
   /** The position while standing still, or null while running. */
   private held: number | null
+  /** When it last came to a standstill. */
+  private heldAt = -Infinity
+  /** The position it last moved on from. */
+  private startedFrom: number
   /** Reports from before this moment belong to the time before a pause. */
   private validFrom = -Infinity
 
   constructor(startPosition: number) {
-    this.held = startPosition
+    this.held = this.startedFrom = startPosition
   }
 
   /** Records that a song time was audible at a performance.now() time. */
   sample(songTime: number, performanceTime: number): void {
     // After a pause the browser can repeat its last report, which would shift the song by the whole pause.
     if (performanceTime < this.validFrom || (this.held !== null && songTime <= this.held)) return
+    if (this.held !== null) this.startedFrom = this.held
     this.held = null
     this.offsets.push(performanceTime - songTime)
     if (this.offsets.length > SAMPLES) this.offsets.shift()
@@ -31,6 +36,7 @@ export class SongClock {
 
   /** Stands still at the current position until it is released. */
   hold(now: number): void {
+    if (this.held === null) this.heldAt = now
     this.held = this.toSongTime(now)
     this.offsets = []
     this.validFrom = Infinity
@@ -43,6 +49,16 @@ export class SongClock {
 
   toSongTime(performanceTime: number): number {
     return this.held ?? performanceTime - median(this.offsets)!
+  }
+
+  /**
+   * The song time at which the player did something, or null if the song was standing still.
+   * Camera frames arrive late, so one can be from before a pause, or from during a pause that has ended.
+   */
+  toInputTime(performanceTime: number): number | null {
+    if (this.held !== null && performanceTime > this.heldAt) return null
+    const songTime = this.held === null ? this.toSongTime(performanceTime) : this.held - (this.heldAt - performanceTime)
+    return songTime > this.startedFrom ? songTime : null
   }
 
   /** Null while standing still, because the song time is then not going to be reached. */

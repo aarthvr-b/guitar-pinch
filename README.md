@@ -11,7 +11,16 @@ npm run dev
 
 Open the printed `http://localhost` address in Chrome and allow the camera.
 
-This opens the pinch test, described below. The game is being built at `/game.html`: for now it shows a neon hand that follows yours and plays the demo song, without falling notes.
+This opens the pinch test, described below. The game is at `/game.html`.
+
+## Play the game
+
+Hold up your right hand. When a note reaches the line, touch your thumb to its finger: index, middle, ring or pinky, from left to right. Then open your hand again.
+
+- A note counts if you pinch within 70 ms of its moment. It is worth 50 points.
+- Every 10 hits in a row raise the multiplier, up to 4x. A missed note, or a pinch that hits no note, sets it back to 1x.
+- **Note speed** changes how long notes are visible, not how strictly they are judged.
+- Pinching your index finger also presses Start, Resume and Play again. Click anywhere on the page once first, because browsers keep a page silent until then.
 
 ## Before testing
 
