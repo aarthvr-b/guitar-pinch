@@ -3,15 +3,31 @@ header { display: flex; justify-content: space-between; align-items: baseline; p
 /* Equal outer columns keep the middle one, where the lanes go, in the centre of the window. */
 main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 480px) minmax(0, 1fr); gap: 24px; padding: 0 24px 24px; min-height: 0; }
 
-.stage { grid-column: 2; position: relative; background: var(--panel); border-radius: 8px; }
+.song { grid-column: 1; align-self: start; justify-self: end; width: min(100%, 320px); display: grid; gap: 12px; padding: 16px; background: var(--panel); border-radius: 8px; }
+.song h2 { margin: 0; font-size: 16px; color: var(--text); }
+.song-row { display: flex; justify-content: space-between; align-items: center; }
+.time { color: var(--muted); font-variant-numeric: tabular-nums; }
+#pause { min-width: 80px; }
+/* Keeps its place, so the panel does not change size. */
+#pause:disabled { visibility: hidden; }
+progress { appearance: none; display: block; width: 100%; height: 6px; border: 0; border-radius: 3px; overflow: hidden; background: var(--line); }
+progress::-webkit-progress-bar { background: var(--line); }
+progress::-webkit-progress-value { background: var(--text); }
+progress::-moz-progress-bar { background: var(--text); }
+
+.stage { grid-column: 2; grid-row: 1; position: relative; background: var(--panel); border-radius: 8px; }
 .message { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; font-size: 16px; }
 .message:empty { display: none; }
 .message p { max-width: 40ch; text-wrap: balance; }
+/* The song's own problems, one line each. */
+.message ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; max-height: 40vh; overflow-y: auto; color: var(--muted); }
+.message .primary { min-width: 140px; padding: 10px 24px; font-weight: 600; background: var(--text); border-color: var(--text); color: #000; }
+.message .primary:hover:not(:disabled) { background: #fff; }
 .message .lead { font-size: 24px; font-weight: 600; }
 .message button { padding: 8px 16px; }
 .message .detail { color: var(--muted); }
 
-.hand { grid-column: 3; align-self: end; justify-self: end; position: relative; width: min(100%, 320px); aspect-ratio: 4 / 3; background: var(--panel); border-radius: 8px; overflow: hidden; }
+.hand { grid-column: 3; grid-row: 1; align-self: end; justify-self: start; position: relative; width: min(100%, 320px); aspect-ratio: 4 / 3; background: var(--panel); border-radius: 8px; overflow: hidden; }
 .hand canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .hand p { position: absolute; inset: 0; display: grid; place-content: center; padding: 12px; text-align: center; font-size: 16px; font-weight: 600; }
 
@@ -19,8 +35,11 @@ video { position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; p
 
 /* Too narrow for the hand to sit beside the lanes, so it goes below them. */
 @media (max-width: 860px) {
-  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 16px; padding: 0 16px 16px; }
+  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: 16px; padding: 0 16px 16px; }
   header { padding: 12px 16px; }
-  .stage, .hand { grid-column: 1; }
-  .hand { width: 200px; }
+  .song, .stage, .hand { grid-column: 1; }
+  .song { grid-row: 1; width: 100%; padding: 12px 16px; gap: 8px; }
+  .stage { grid-row: 2; }
+  .hand { grid-row: 3; }
+  .hand { width: 200px; justify-self: end; }
 }

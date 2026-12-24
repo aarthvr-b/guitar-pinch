@@ -109,3 +109,86 @@ test('the game and the test page link to each other', async ({ page }) => {
   await page.getByRole('link', { name: 'Play the game' }).click()
   await expect(page.getByRole('heading', { name: 'Pinch Game' })).toBeVisible()
 })
+
+declare global {
+  interface Window {
+    /** Where the song really is, read straight from the audio hardware clock, in seconds. */
+    audiblePosition(): number
+  }
+}
+
+const progress = (page: Page) => page.locator('#progress').evaluate((bar) => (bar as HTMLProgressElement).value)
+
+test('the demo song plays, pauses, resumes and ends, in step with its sound', async ({ page }) => {
+  const external: string[] = []
+  await page.context().route((url) => /^https?:$/.test(url.protocol) && url.hostname !== 'localhost', (route) => {
+    external.push(route.request().url())
+    return route.abort()
+  })
+  await page.addInitScript(() => {
+    const start = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (when = 0, ...rest) {
+      const { context } = this
+      if (context instanceof AudioContext) window.audiblePosition = () => context.currentTime - context.outputLatency - when
+      start.call(this, when, ...rest)
+    }
+  })
+  await openGame(page)
+  await page.getByRole('button', { name: 'Start' }).click()
+  const drift = () => page.evaluate(() => {
+    const bar = document.getElementById('progress') as HTMLProgressElement
+    return Math.abs(bar.value - window.audiblePosition())
+  })
+  await expect.poll(() => progress(page)).toBeGreaterThan(2)
+  expect(await drift()).toBeLessThan(0.06)
+  await page.screenshot({ path: 'test-results/game-playing.png' })
+
+  await page.getByRole('button', { name: 'Pause' }).click()
+  await expect(page.getByText('Paused')).toBeVisible()
+  const paused = await progress(page)
+  await page.screenshot({ path: 'test-results/game-paused.png' })
+  await page.waitForTimeout(3000)
+  expect(await progress(page)).toBe(paused)
+
+  await page.getByRole('button', { name: 'Resume' }).click()
+  await expect.poll(() => progress(page)).toBeGreaterThan(paused)
+  expect(await progress(page)).toBeLessThan(paused + 0.5)
+  await page.waitForTimeout(1000)
+  expect(await drift()).toBeLessThan(0.06)
+
+  // Twice in a row, faster than the sound can follow.
+  await page.evaluate(() => { for (const id of ['pause', 'resume', 'pause', 'resume']) document.getElementById(id)!.click() })
+  await page.waitForTimeout(1000)
+  expect(await drift()).toBeLessThan(0.06)
+
+  await page.setViewportSize({ width: 600, height: 800 })
+  await page.screenshot({ path: 'test-results/game-playing-600x800.png' })
+  await page.setViewportSize({ width: 1440, height: 800 })
+  await expect.poll(() => progress(page), { timeout: 70_000, intervals: [1000] }).toBeGreaterThan(58)
+  expect(await drift()).toBeLessThan(0.06)
+
+  await expect(page.getByText('Song finished')).toBeVisible({ timeout: 10_000 })
+  await page.screenshot({ path: 'test-results/game-finished.png' })
+  await page.getByRole('button', { name: 'Play again' }).click()
+  await expect.poll(() => progress(page)).toBeGreaterThan(0.2)
+  expect(await progress(page)).toBeLessThan(3)
+  // More than a minute has passed, which is when MediaPipe would report its usage.
+  expect(external).toEqual([])
+})
+
+test('a broken chart is explained, and can be tried again', async ({ page }) => {
+  let broken = true
+  await page.route('**/songs/ode-to-joy.json', (route) =>
+    broken
+      ? route.fulfill({ json: { title: 'Broken', audio: 'generated:ode-to-joy', offsetMs: 0, tempos: [{ beat: 0, bpm: 0 }], difficulties: { easy: [{ beat: 0, fingering: 'thumb', length: 0 }] } } })
+      : route.continue(),
+  )
+  await useFakeHand(page)
+  await page.goto('/game.html')
+  await expect(page.locator('#message')).toContainText('its chart has mistakes')
+  await expect(page.locator('#message li')).toHaveText([/^tempo 1: bpm must be above 0/, /^easy, note 1: "thumb" is not a fingering/])
+  await page.screenshot({ path: 'test-results/game-broken-chart.png' })
+  broken = false
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('button', { name: 'Start' })).toBeVisible({ timeout: 30_000 })
+})

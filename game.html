@@ -19,11 +19,28 @@
       <a href="/">Pinch test</a>
     </header>
     <main>
+      <section id="song" class="song" aria-label="Song" hidden>
+        <h2 id="song-title"></h2>
+        <progress id="progress" aria-label="Song progress" value="0"></progress>
+        <div class="song-row">
+          <span id="time" class="time"></span>
+          <button id="pause" type="button">Pause</button>
+        </div>
+      </section>
       <section class="stage">
         <div id="message" class="message" role="status"></div>
         <div id="ready" class="message" hidden>
-          <p class="lead">Ready</p>
+          <p id="ready-title" class="lead"></p>
           <p class="detail">Hold up your right hand and touch your thumb to a finger.</p>
+          <button id="start" type="button" class="primary">Start</button>
+        </div>
+        <div id="paused" class="message" hidden>
+          <p class="lead">Paused</p>
+          <button id="resume" type="button" class="primary">Resume</button>
+        </div>
+        <div id="finished" class="message" hidden>
+          <p class="lead">Song finished</p>
+          <button id="again" type="button" class="primary">Play again</button>
         </div>
       </section>
       <section id="hand-panel" class="hand" aria-label="Your hand" hidden>

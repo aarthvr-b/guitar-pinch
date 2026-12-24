@@ -1,15 +1,21 @@
+import { el } from './dom'
 import { drawHandFigure, placeJoints } from './hand-figure'
 import { HandInput, type HandFrame, type HandInputStatus } from './hand-input'
 import { showInputStatus } from './input-status'
 import type { Finger, Hand, Point } from './pinch'
+import { loadSong, SongError, SongPlayer, type Song } from './song-player'
 
 const PLAYING_HAND: Hand = 'right'
 /** How long the hand may be out of view before the page asks for it. */
 const NO_HAND_MS = 1000
+const SONG_URL = `${import.meta.env.BASE_URL}songs/ode-to-joy.json`
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const message = $('message')
-const ready = $('ready')
+const overlays = { ready: $('ready'), paused: $('paused'), finished: $('finished') }
+const songPanel = $('song')
+const progress = $<HTMLProgressElement>('progress')
+const time = $('time')
 const handPanel = $('hand-panel')
 const showHand = $('show-hand')
 const handCanvas = $<HTMLCanvasElement>('hand')
@@ -18,6 +24,13 @@ const handContext = handCanvas.getContext('2d')!
 const pinched = new Set<Finger>()
 let hand: { joints: readonly Point[]; aspect: number } | null = null
 let handLastSeen = 0
+let inputStatus: HandInputStatus = { state: 'starting-camera' }
+
+let song: Song | null = null
+let songError: SongError | null = null
+let player: SongPlayer | null = null
+/** What the player is doing. "ready" waits for the start button. */
+let phase: 'ready' | 'playing' | 'paused' | 'finished' = 'ready'
 
 const input = new HandInput($<HTMLVideoElement>('video'), { onFrame, onStatus, onReset })
 
@@ -41,9 +54,9 @@ function onFrame({ now, events, hands, aspect }: HandFrame): void {
 }
 
 function onStatus(status: HandInputStatus): void {
-  showInputStatus(message, status)
-  ready.hidden = handPanel.hidden = status.state !== 'ready'
+  inputStatus = status
   if (status.state === 'ready') handLastSeen = performance.now()
+  showPhase()
 }
 
 function onReset(): void {
@@ -63,6 +76,95 @@ function drawHand(): void {
   drawHandFigure(handContext, placeJoints(hand.joints, hand.aspect, width / scale, height / scale), [...pinched])
 }
 
+// ---- Song ----
+
+/** Shows the one panel that matters now. Problems come first, then loading, then the song. */
+function showPhase(): void {
+  const inputReady = inputStatus.state === 'ready'
+  if (songError) showSongError(songError)
+  else if (inputReady && !song) message.replaceChildren(el('p', {}, 'Preparing the song.'))
+  else showInputStatus(message, inputStatus)
+
+  const clear = inputReady && song !== null
+  for (const [name, overlay] of Object.entries(overlays)) overlay.hidden = !clear || name !== phase
+  handPanel.hidden = !inputReady
+  songPanel.hidden = phase !== 'playing' && phase !== 'paused'
+  $<HTMLButtonElement>('pause').disabled = phase !== 'playing'
+}
+
+function showSongError({ message: text, details }: SongError): void {
+  message.replaceChildren(
+    el('p', {}, text),
+    ...(details.length > 0 ? [el('ul', {}, ...details.map(({ where, problem }) => el('li', {}, `${where}: ${problem}`)))] : []),
+    el('button', { type: 'button', onclick: () => void prepareSong() }, 'Try again'),
+  )
+}
+
+async function prepareSong(): Promise<void> {
+  songError = null
+  showPhase()
+  try {
+    song = await loadSong(SONG_URL)
+    $('ready-title').textContent = $('song-title').textContent = song.chart.title
+  } catch (error) {
+    songError = error instanceof SongError ? error : new SongError(`The song could not be prepared: ${errorText(error)}`)
+  }
+  showPhase()
+}
+
+async function startSong(): Promise<void> {
+  if (!song || phase === 'playing') return
+  const next = new SongPlayer(song.audio)
+  player = next
+  phase = 'playing'
+  progress.max = next.durationMs / 1000
+  showPosition(next)
+  showPhase()
+  try {
+    await next.start()
+  } catch (error) {
+    finishSong('ready')
+    songError = new SongError(`The sound could not start: ${errorText(error)}`)
+    showPhase()
+  }
+}
+
+function setPaused(paused: boolean): void {
+  if (!player || phase !== (paused ? 'playing' : 'paused')) return
+  phase = paused ? 'paused' : 'playing'
+  void (paused ? player.pause() : player.resume())
+  showPosition(player)
+  showPhase()
+}
+
+function finishSong(next: 'ready' | 'finished'): void {
+  player?.stop()
+  player = null
+  phase = next
+  showPhase()
+}
+
+function showPosition(playing: SongPlayer): void {
+  const position = Math.min(Math.max(playing.toSongTime(performance.now()), 0), playing.durationMs) / 1000
+  progress.value = position
+  setText(time, `${clockText(position)} / ${clockText(progress.max)}`)
+}
+
+function clockText(seconds: number): string {
+  const whole = Math.floor(seconds)
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
+}
+
+function tick(): void {
+  requestAnimationFrame(tick)
+  if (!player) return
+  player.sampleClock()
+  showPosition(player)
+  if (player.toSongTime(performance.now()) >= player.durationMs) finishSong('finished')
+}
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
 /** Avoids repeating an announcement to screen readers on every frame. */
 function setText(element: HTMLElement, text: string): void {
   if (element.textContent !== text) element.textContent = text
@@ -74,4 +176,11 @@ new ResizeObserver(() => {
   drawHand()
 }).observe(handCanvas)
 
+$('start').addEventListener('click', () => void startSong())
+$('again').addEventListener('click', () => void startSong())
+$('pause').addEventListener('click', () => setPaused(true))
+$('resume').addEventListener('click', () => setPaused(false))
+
+requestAnimationFrame(tick)
 input.start()
+void prepareSong()
