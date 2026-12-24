@@ -21,7 +21,7 @@ A Guitar Hero-style game played by touching thumb to finger in front of the webc
 | Skipped notes | A stroke matching a later note inside the window hits it, and the earlier note is a miss. Provisional | One slip costs one note. It needs notes 140 ms apart or less, which the demo song does not have |
 | Score | 50 per note, 100 per double. Multiplier 1x to 4x, rising every 10 notes of combo. A double adds 1 to the combo | Same as Clone Hero |
 | Note speed | Lead time of 1.5 s by default, adjustable from 0.6 to 2.5 s, whatever the tempo | Plays the same on any window size, and never affects judging |
-| Hand figure | A hand drawn around the tracked joints that moves with the player. No camera picture | Shows what the game sees without the distraction of video |
+| Hand figure | A neon hand drawn around the tracked joints that moves with the player. No camera picture | Shows what the game sees without the distraction of video |
 | Songs | Stay in the browser (IndexedDB), never uploaded | No backend, and no rights problem from hosting other people's music |
 | Test page | Kept as a separate page | Still needed to tune detection and compare changes |
 

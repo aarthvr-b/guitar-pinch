@@ -11,7 +11,7 @@ npm run dev
 
 Open the printed `http://localhost` address in Chrome and allow the camera.
 
-This opens the pinch test, described below. The game is being built at `/game.html`: for now it shows an illustrated hand that follows yours and plays the demo song, without falling notes.
+This opens the pinch test, described below. The game is being built at `/game.html`: for now it shows a neon hand that follows yours and plays the demo song, without falling notes.
 
 ## Before testing
 

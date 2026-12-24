@@ -6,7 +6,8 @@ export type Finger = (typeof FINGERS)[number]
 export type Hand = (typeof HANDS)[number]
 /** Finger pairs the thumb can touch together. */
 export const DOUBLES = [['index', 'middle'], ['ring', 'pinky']] as const satisfies readonly (readonly [Finger, Finger])[]
-export type Point = { x: number; y: number }
+/** z is depth, in the scale of x and smaller when nearer. Only the hand model's joints have it. */
+export type Point = { x: number; y: number; z?: number }
 export type Ratios = Record<Finger, number>
 
 /** One detected hand. Landmarks are normalized 0..1 on each axis, as MediaPipe returns them. */

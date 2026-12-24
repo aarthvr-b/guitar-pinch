@@ -2,15 +2,16 @@ import { expect, test, type Page } from '@playwright/test'
 import { useFakeHand } from './fake-hand'
 
 const COLORS = { index: [34, 197, 94], middle: [239, 68, 68], ring: [250, 204, 21], pinky: [59, 130, 246] } as const
-const SKIN = [242, 195, 162] as const
 
-/** How many pixels of the hand figure have exactly this colour. */
-function pixels(page: Page, color: readonly number[]): Promise<number> {
-  return page.locator('#hand').evaluate((element, [r, g, b]) => {
+/** How many pixels of the hand figure have exactly this colour, or are painted at all. */
+function pixels(page: Page, color: readonly number[] | 'any'): Promise<number> {
+  return page.locator('#hand').evaluate((element, wanted) => {
     const canvas = element as HTMLCanvasElement
     const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
     let count = 0
-    for (let i = 0; i < data.length; i += 4) if (data[i] === r && data[i + 1] === g && data[i + 2] === b) count++
+    for (let i = 0; i < data.length; i += 4) {
+      if (wanted === 'any' ? data[i + 3]! > 128 : wanted.every((value, n) => data[i + n] === value)) count++
+    }
     return count
   }, color)
 }
@@ -29,7 +30,7 @@ async function openGame(page: Page, hand: 'left' | 'right' = 'right'): Promise<v
 
 test('the hand figure follows the hand, and each pinch lights its fingertips', async ({ page }) => {
   await openGame(page)
-  await expect.poll(() => pixels(page, SKIN)).toBeGreaterThan(1000)
+  await expect.poll(() => pixels(page, 'any')).toBeGreaterThan(1000)
   await page.screenshot({ path: 'test-results/game-open-hand.png' })
   for (const pinch of ['index', 'middle', 'ring', 'pinky', 'index+middle', 'ring+pinky'] as const) {
     await page.evaluate((p) => { window.fakePinch = p }, pinch)
@@ -43,15 +44,15 @@ test('the hand figure follows the hand, and each pinch lights its fingertips', a
   await page.evaluate(() => { window.fakePinch = null })
   await expect(page.locator('#show-hand')).toHaveText('Show your hand')
   await expect(page.locator('#show-hand')).toBeVisible()
-  expect(await pixels(page, SKIN)).toBe(0)
+  expect(await pixels(page, 'any')).toBe(0)
   await page.screenshot({ path: 'test-results/game-no-hand.png' })
   await page.evaluate(() => { window.fakePinch = 'none' })
   await expect(page.locator('#show-hand')).toBeHidden()
-  await expect.poll(() => pixels(page, SKIN)).toBeGreaterThan(1000)
+  await expect.poll(() => pixels(page, 'any')).toBeGreaterThan(1000)
 
   for (const [width, height] of [[1024, 640], [1920, 1080], [600, 800]] as const) {
     await page.setViewportSize({ width, height })
-    await expect.poll(() => pixels(page, SKIN)).toBeGreaterThan(500)
+    await expect.poll(() => pixels(page, 'any')).toBeGreaterThan(500)
     await page.screenshot({ path: `test-results/game-${width}x${height}.png` })
   }
 })
@@ -114,9 +115,9 @@ declare global {
   interface Window {
     /** Where the song really is, read straight from the audio hardware clock, in seconds. */
     audiblePosition(): number
-  }
     /** False while the audio device is still waking up. */
     isAudible(): boolean
+  }
 }
 
 const progress = (page: Page) => page.locator('#progress').evaluate((bar) => (bar as HTMLProgressElement).value)
@@ -144,7 +145,6 @@ test('the demo song plays, pauses, resumes and ends, in step with its sound', as
     const bar = document.getElementById('progress') as HTMLProgressElement
     return Math.abs(bar.value - window.audiblePosition())
   })
-  await expect.poll(() => progress(page)).toBeGreaterThan(2)
   /** Presses the buttons, then returns the largest drift in any display frame of the next 1.5 seconds. */
   const driftAfter = (...buttons: string[]) => page.evaluate(async (ids) => {
     for (const id of ids) document.getElementById(id)!.click()
@@ -159,6 +159,7 @@ test('the demo song plays, pauses, resumes and ends, in step with its sound', as
     }
     return frames > 10 ? largest : NaN
   }, buttons)
+  await expect.poll(() => progress(page)).toBeGreaterThan(2)
   expect(await drift()).toBeLessThan(0.06)
   await page.screenshot({ path: 'test-results/game-playing.png' })
 

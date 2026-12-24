@@ -1,5 +1,5 @@
 import { el } from './dom'
-import { drawHandFigure, placeJoints } from './hand-figure'
+import { HandFigure, placeJoints } from './hand-figure'
 import { HandInput, type HandFrame, type HandInputStatus } from './hand-input'
 import { showInputStatus } from './input-status'
 import type { Finger, Hand, Point } from './pinch'
@@ -21,6 +21,7 @@ const showHand = $('show-hand')
 const handCanvas = $<HTMLCanvasElement>('hand')
 const handContext = handCanvas.getContext('2d')!
 
+const handFigure = new HandFigure()
 const pinched = new Set<Finger>()
 let hand: { joints: readonly Point[]; aspect: number } | null = null
 let handLastSeen = 0
@@ -71,9 +72,10 @@ function drawHand(): void {
   const scale = devicePixelRatio
   handContext.setTransform(1, 0, 0, 1, 0, 0)
   handContext.clearRect(0, 0, width, height)
-  if (!hand) return
+  if (!hand) return handFigure.reset()
+  const [w, h] = [width / scale, height / scale]
   handContext.setTransform(scale, 0, 0, scale, 0, 0)
-  drawHandFigure(handContext, placeJoints(hand.joints, hand.aspect, width / scale, height / scale), [...pinched])
+  handFigure.draw(handContext, placeJoints(hand.joints, hand.aspect, w, h), [...pinched], w, h)
 }
 
 // ---- Song ----

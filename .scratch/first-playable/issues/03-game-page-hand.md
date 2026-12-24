@@ -30,3 +30,4 @@
 - Built. Waiting for the user's check with a real hand.
 - If only a left hand is in view, the page says "Show your right hand".
 - The user finds the hand figure ugly (24 December 2026). Alternative looks are being prototyped. The rest of the page is accepted, so ticket 04 can start.
+- The user chose the neon tube look out of five prototypes. It is rebuilt with a pure, tested shape module, and one redraw takes about 2 ms. The user checked it with a real hand: no flicker.
