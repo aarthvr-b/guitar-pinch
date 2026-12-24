@@ -1,0 +1,62 @@
+# Pinch test
+
+The page this project started with. It measures whether a webcam detects thumb-to-finger pinches fast and accurately enough for a rhythm game. Use it when the game misses your pinches, or to compare detection changes. The full brief is in [test-brief.md](../test-brief.md).
+
+Run `npm run dev` and open the printed address, or follow **Pinch test** from the game.
+
+## Before testing
+
+1. Close other camera apps. Sit in good light, palms facing the camera, whole hand in view.
+2. In the macOS camera menu, turn off Center Stage and Reactions if they are there.
+3. Under **Camera**, check that **Device** is the MacBook camera. macOS may offer a nearby iPhone too.
+4. Raise your right hand. The **Right hand** lights should show numbers. If the left ones do, tick **Swap left and right**.
+5. Pinch each finger. The number under each light is thumb-to-fingertip distance divided by hand size. If pinches are missed, raise **Press below**. If lights turn on without contact, lower it.
+6. Try the double presses: thumb to **index + middle**, and thumb to **ring + pinky**. Both lights should turn on. If the second one stays off, raise **Second finger below**. If single pinches light two fingers, lower it.
+7. Try 640 x 480 and 1280 x 720. Keep whichever gives the better camera fps and accuracy.
+
+Keep the same settings for all runs. Use the built-in speakers: Bluetooth audio adds its own delay.
+
+## Accuracy test
+
+Choose the hands, then **Accuracy test**. After a 3-second countdown, a new finger is prompted every 1.5 seconds: pinch it once, then open your hand. There are 40 prompts per hand (1 minute for one hand, 2 for both). Set **Prompts** to **Include doubles** to mix in the two double presses: 60 prompts per hand (1.5 minutes, or 3 for both).
+
+- **Correct / Wrong:** the first pinch detected after the prompt decides. The wrong hand also counts as wrong. So does half of a double, or a double when a single was asked for.
+- **Missed:** no pinch detected before the next prompt.
+- **Extra:** any further pinch before the next prompt, counted against the finger that was detected.
+
+## Timing test
+
+Choose **Timing input**, then **Timing test**. Four high clicks count you in, then 40 low clicks follow at 100 BPM. Pinch index to thumb on each low click. With **Both hands**, use either hand and keep both in view.
+
+- **Median offset** is a constant delay, which calibration can remove.
+- **Standard deviation** is inconsistency, which calibration cannot remove. It includes your own timing error, so also run the test with **Space bar (baseline)**.
+
+## What to run
+
+| Test | Runs |
+|---|---|
+| Accuracy, single fingers | Right hand, left hand, both hands |
+| Accuracy, include doubles | Right hand, left hand |
+| Timing, index pinch | Right hand, left hand, both hands |
+| Timing, space bar | Once |
+| True delay | See below |
+
+Results live only in the open page, so press **Export results** before closing it. One export holds every run.
+
+**True delay:** film your hand and the screen together with an iPhone at 240 fps. Count the video frames from finger contact to the light turning on, and multiply by 4.2 ms. Repeat 10 times and take the median. The app cannot measure this itself, because it cannot see delay inside the camera or display.
+
+## Double presses
+
+The first finger fires immediately, so single pinches are not delayed. Its partner can join within 100 ms. After that, a held pinch ignores its neighbour.
+
+The brief sets no pass mark for doubles, so the results show their percentage without a verdict. The table to watch is prompted versus detected: it shows whether doubles are read as singles, and singles as doubles. To compare with single-finger detection only, untick **Detect double presses**.
+
+## Reading the stats
+
+- **Model time:** how long hand detection takes per frame.
+- **Frame to result:** from the frame's timestamp to the light being switched on in code, before the display shows it. If **Frame time source** is "capture time", it starts when the browser received the frame from the camera. If it is "callback", it starts later and looks better than it is.
+- **Dropped display frames:** if these climb steadily, the model is blocking the page and should move to a Web Worker.
+
+## What the export contains
+
+Measurements, pinch ratios per frame, the camera's name and the browser version. It contains no images.

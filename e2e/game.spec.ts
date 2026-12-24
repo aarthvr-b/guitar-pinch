@@ -81,7 +81,7 @@ test('an index pinch presses the button on screen, once the page may make sound'
   await pinchIndex(page)
   await expect(page.locator('#ready')).toBeVisible()
 
-  await page.getByRole('heading', { name: 'Pinch Game' }).click()
+  await page.getByRole('heading', { name: 'Pinchstar' }).click()
   await expect(page.locator('#ready').getByText('or pinch your right index finger')).toBeVisible()
   await expect(page.getByText('Click anywhere once')).toBeHidden()
   await page.screenshot({ path: 'test-results/game-ready.png' })
@@ -197,7 +197,7 @@ test('the game and the test page link to each other', async ({ page }) => {
   await page.getByRole('link', { name: 'Pinch test' }).click()
   await expect(page.getByRole('heading', { name: 'Pinch Test' })).toBeVisible()
   await page.getByRole('link', { name: 'Play the game' }).click()
-  await expect(page.getByRole('heading', { name: 'Pinch Game' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Pinchstar' })).toBeVisible()
 })
 
 declare global {

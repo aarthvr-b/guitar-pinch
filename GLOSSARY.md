@@ -1,4 +1,4 @@
-# Pinch game
+# Pinchstar
 
 A rhythm game played by touching thumb to finger in front of a webcam. These are the words for what the player does and what the game shows.
 

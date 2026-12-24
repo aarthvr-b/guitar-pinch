@@ -1,6 +1,6 @@
-# Pinch game
+# Pinchstar
 
-A rhythm game played by touching thumb to finger in front of a webcam. `PLAN.md` holds the steps and decisions, `test-brief.md` the original brief and its pass marks, `README.md` how to run the pinch test.
+A rhythm game played by touching thumb to finger in front of a webcam. `PLAN.md` holds the steps and decisions, `test-brief.md` the original brief and its pass marks, `README.md` how to play and develop the game, `docs/pinch-test.md` how to run the pinch test.
 
 ## Checks
 
@@ -10,7 +10,7 @@ Run all of these before calling work done:
 npm run typecheck
 npm run lint
 npm test
-npm run test:e2e   # about 2 minutes, real hand model in Chrome
+npm run test:e2e   # about 4 minutes, real hand model in Chrome
 ```
 
 - The end-to-end tests serve a production build on port 5199, so they can run while the user's dev server is open.
