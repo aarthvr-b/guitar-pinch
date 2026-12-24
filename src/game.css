@@ -26,6 +26,8 @@ progress::-moz-progress-bar { background: var(--text); }
 .message .lead { font-size: 24px; font-weight: 600; }
 .message button { padding: 8px 16px; }
 .message .detail { color: var(--muted); }
+/* The dot has the colour the index fingertip lights up in. */
+.pinch-hint::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: #22c55e; }
 
 .hand { grid-column: 3; grid-row: 1; align-self: end; justify-self: start; position: relative; width: min(100%, 320px); aspect-ratio: 4 / 3; background: var(--panel); border-radius: 8px; overflow: hidden; }
 .hand canvas { position: absolute; inset: 0; width: 100%; height: 100%; }

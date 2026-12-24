@@ -3,16 +3,22 @@ import { HandFigure, placeJoints } from './hand-figure'
 import { HandInput, type HandFrame, type HandInputStatus } from './hand-input'
 import { showInputStatus } from './input-status'
 import type { Finger, Hand, Point } from './pinch'
+import { soundAllowed } from './sound-permission'
 import { loadSong, SongError, SongPlayer, type Song } from './song-player'
 
 const PLAYING_HAND: Hand = 'right'
 /** How long the hand may be out of view before the page asks for it. */
 const NO_HAND_MS = 1000
+/** The finger that presses the button on screen, so the player need not reach for the mouse. */
+const BUTTON_FINGER: Finger = 'index'
+/** A panel ignores pinches this long, so that one meant for the last note does not press its button. */
+const BUTTON_DELAY_MS = 1000
 const SONG_URL = `${import.meta.env.BASE_URL}songs/ode-to-joy.json`
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const message = $('message')
 const overlays = { ready: $('ready'), paused: $('paused'), finished: $('finished') }
+const buttons = { ready: $('start'), paused: $('resume'), finished: $('again') }
 const songPanel = $('song')
 const progress = $<HTMLProgressElement>('progress')
 const time = $('time')
@@ -32,14 +38,21 @@ let songError: SongError | null = null
 let player: SongPlayer | null = null
 /** What the player is doing. "ready" waits for the start button. */
 let phase: 'ready' | 'playing' | 'paused' | 'finished' = 'ready'
+/** The panel with a button that is on screen, and since when. */
+let panel: { name: keyof typeof buttons; since: number } | null = null
+let canStartByPinch = false
 
 const input = new HandInput($<HTMLVideoElement>('video'), { onFrame, onStatus, onReset })
 
 function onFrame({ now, events, hands, aspect }: HandFrame): void {
   for (const event of events) {
     if (event.hand !== PLAYING_HAND) continue
-    if (event.type === 'press') pinched.add(event.finger)
-    else pinched.delete(event.finger)
+    if (event.type === 'press') {
+      pinched.add(event.finger)
+      if (event.finger === BUTTON_FINGER) pressPanelButton(event.time)
+    } else {
+      pinched.delete(event.finger)
+    }
   }
   const own = hands.find((h) => h.hand === PLAYING_HAND)
   if (own) {
@@ -87,11 +100,28 @@ function showPhase(): void {
   else if (inputReady && !song) message.replaceChildren(el('p', {}, 'Preparing the song.'))
   else showInputStatus(message, inputStatus)
 
-  const clear = inputReady && song !== null
-  for (const [name, overlay] of Object.entries(overlays)) overlay.hidden = !clear || name !== phase
+  const name = inputReady && song && phase !== 'playing' ? phase : null
+  for (const [key, overlay] of Object.entries(overlays)) overlay.hidden = key !== name
+  if (name !== (panel?.name ?? null)) panel = name && { name, since: performance.now() }
   handPanel.hidden = !inputReady
   songPanel.hidden = phase !== 'playing' && phase !== 'paused'
   $<HTMLButtonElement>('pause').disabled = phase !== 'playing'
+}
+
+/** A pinch presses the button on screen, as a click would. */
+function pressPanelButton(time: number): void {
+  if (panel && canStartByPinch && time >= panel.since + BUTTON_DELAY_MS) buttons[panel.name].click()
+}
+
+function setCanStartByPinch(allowed: boolean): void {
+  canStartByPinch = allowed
+  for (const hint of document.querySelectorAll<HTMLElement>('.pinch-hint')) hint.hidden = !allowed
+  $('sound-hint').hidden = allowed
+}
+
+/** From the first click on, the browser lets the page make sound whenever it likes. */
+function onFirstClick(): void {
+  if (navigator.userActivation?.hasBeenActive ?? true) setCanStartByPinch(true)
 }
 
 function showSongError({ message: text, details }: SongError): void {
@@ -182,6 +212,10 @@ $('start').addEventListener('click', () => void startSong())
 $('again').addEventListener('click', () => void startSong())
 $('pause').addEventListener('click', () => setPaused(true))
 $('resume').addEventListener('click', () => setPaused(false))
+
+for (const type of ['click', 'keyup']) document.addEventListener(type, onFirstClick)
+// A click may come before the answer, so a "no" must not overrule it.
+void soundAllowed().then((allowed) => setCanStartByPinch(allowed || canStartByPinch))
 
 requestAnimationFrame(tick)
 input.start()

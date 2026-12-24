@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (Share the hand input between pages)
 
-**Status:** ready-for-human
+**Status:** resolved
 
 **Spec:** `.scratch/first-playable/spec.md`
 

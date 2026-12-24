@@ -63,6 +63,37 @@ test('a left hand is not used', async ({ page }) => {
   await page.evaluate(() => { window.fakePinch = 'index' })
   await page.waitForTimeout(500)
   expect(await lit(page)).toBe('')
+  await expect(page.locator('#ready')).toBeVisible()
+})
+
+const pinchIndex = async (page: Page) => {
+  await page.evaluate(() => { window.fakePinch = 'index' })
+  await expect.poll(() => lit(page)).toBe('index')
+  await page.evaluate(() => { window.fakePinch = 'none' })
+  await expect.poll(() => lit(page)).toBe('')
+}
+
+test('an index pinch presses the button on screen, once the page may make sound', async ({ page }) => {
+  await openGame(page)
+  // The browser would keep the song silent, so the page says what to do instead.
+  await expect(page.getByText('Click anywhere once')).toBeVisible()
+  await page.screenshot({ path: 'test-results/game-sound-hint.png' })
+  await pinchIndex(page)
+  await expect(page.locator('#ready')).toBeVisible()
+
+  await page.getByRole('heading', { name: 'Pinch Game' }).click()
+  await expect(page.locator('#ready').getByText('or pinch your right index finger')).toBeVisible()
+  await expect(page.getByText('Click anywhere once')).toBeHidden()
+  await page.screenshot({ path: 'test-results/game-ready.png' })
+  await pinchIndex(page)
+  await expect(page.locator('#ready')).toBeHidden()
+  await expect.poll(() => progress(page)).toBeGreaterThan(0.2)
+
+  await page.getByRole('button', { name: 'Pause' }).click()
+  await expect(page.getByText('Paused')).toBeVisible()
+  await page.waitForTimeout(1000)
+  await pinchIndex(page)
+  await expect(page.getByText('Paused')).toBeHidden()
 })
 
 for (const [name, text] of [
