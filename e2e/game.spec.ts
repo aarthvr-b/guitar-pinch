@@ -115,6 +115,8 @@ declare global {
     /** Where the song really is, read straight from the audio hardware clock, in seconds. */
     audiblePosition(): number
   }
+    /** False while the audio device is still waking up. */
+    isAudible(): boolean
 }
 
 const progress = (page: Page) => page.locator('#progress').evaluate((bar) => (bar as HTMLProgressElement).value)
@@ -129,7 +131,10 @@ test('the demo song plays, pauses, resumes and ends, in step with its sound', as
     const start = AudioBufferSourceNode.prototype.start
     AudioBufferSourceNode.prototype.start = function (when = 0, ...rest) {
       const { context } = this
-      if (context instanceof AudioContext) window.audiblePosition = () => context.currentTime - context.outputLatency - when
+      if (context instanceof AudioContext) {
+        window.audiblePosition = () => context.currentTime - context.outputLatency - when
+        window.isAudible = () => context.state === 'running' && context.outputLatency > 0
+      }
       start.call(this, when, ...rest)
     }
   })
@@ -140,6 +145,20 @@ test('the demo song plays, pauses, resumes and ends, in step with its sound', as
     return Math.abs(bar.value - window.audiblePosition())
   })
   await expect.poll(() => progress(page)).toBeGreaterThan(2)
+  /** Presses the buttons, then returns the largest drift in any display frame of the next 1.5 seconds. */
+  const driftAfter = (...buttons: string[]) => page.evaluate(async (ids) => {
+    for (const id of ids) document.getElementById(id)!.click()
+    const bar = document.getElementById('progress') as HTMLProgressElement
+    const until = performance.now() + 1500
+    let [largest, frames] = [0, 0]
+    while (performance.now() < until) {
+      await new Promise(requestAnimationFrame)
+      if (!window.isAudible()) continue
+      frames++
+      largest = Math.max(largest, Math.abs(bar.value - window.audiblePosition()))
+    }
+    return frames > 10 ? largest : NaN
+  }, buttons)
   expect(await drift()).toBeLessThan(0.06)
   await page.screenshot({ path: 'test-results/game-playing.png' })
 
@@ -150,16 +169,17 @@ test('the demo song plays, pauses, resumes and ends, in step with its sound', as
   await page.waitForTimeout(3000)
   expect(await progress(page)).toBe(paused)
 
-  await page.getByRole('button', { name: 'Resume' }).click()
-  await expect.poll(() => progress(page)).toBeGreaterThan(paused)
-  expect(await progress(page)).toBeLessThan(paused + 0.5)
-  await page.waitForTimeout(1000)
-  expect(await drift()).toBeLessThan(0.06)
+  expect(await driftAfter('resume')).toBeLessThan(0.06)
+  expect(await progress(page)).toBeGreaterThan(paused)
+  expect(await progress(page)).toBeLessThan(paused + 1.6)
 
-  // Twice in a row, faster than the sound can follow.
-  await page.evaluate(() => { for (const id of ['pause', 'resume', 'pause', 'resume']) document.getElementById(id)!.click() })
+  // Faster than the sound can follow.
+  expect(await driftAfter('pause', 'resume', 'pause', 'resume')).toBeLessThan(0.06)
+  await page.evaluate(() => { for (const id of ['pause', 'resume', 'pause']) document.getElementById(id)!.click() })
+  const pausedAgain = await progress(page)
   await page.waitForTimeout(1000)
-  expect(await drift()).toBeLessThan(0.06)
+  expect(await progress(page)).toBe(pausedAgain)
+  expect(await driftAfter('resume')).toBeLessThan(0.06)
 
   await page.setViewportSize({ width: 600, height: 800 })
   await page.screenshot({ path: 'test-results/game-playing-600x800.png' })

@@ -42,14 +42,14 @@ export class SongPlayer {
   private readonly clock = new SongClock(-LEAD_IN_MS)
   /** When the audio starts, on the audio context's own clock, in seconds. Null until it is scheduled. */
   private startsAt: number | null = null
-  private isPaused = false
+  private paused = false
+  /** Counts pauses and resumes, so that a resume can tell it has been overtaken. */
+  private turns = 0
+  /** The audio clock at the last display frame, in seconds. */
+  private lastTime = 0
 
   constructor(private readonly audio: AudioBuffer) {
     this.durationMs = audio.duration * 1000
-  }
-
-  get paused(): boolean {
-    return this.isPaused
   }
 
   async start(): Promise<void> {
@@ -57,21 +57,26 @@ export class SongPlayer {
     const source = this.context.createBufferSource()
     source.buffer = this.audio
     source.connect(this.context.destination)
-    this.startsAt = this.context.currentTime + LEAD_IN_MS / 1000
+    this.lastTime = this.context.currentTime
+    this.startsAt = this.lastTime + LEAD_IN_MS / 1000
     source.start(this.startsAt)
   }
 
   async pause(): Promise<void> {
-    this.isPaused = true
+    this.turns++
+    this.paused = true
     this.clock.hold(performance.now())
     // Stops the audio clock itself, so the song continues exactly where it was.
     await this.context.suspend()
   }
 
   async resume(): Promise<void> {
+    const turn = ++this.turns
     await this.context.resume()
+    if (turn !== this.turns) return
+    this.lastTime = this.context.currentTime
     this.clock.release(performance.now())
-    this.isPaused = false
+    this.paused = false
   }
 
   stop(): void {
@@ -80,13 +85,17 @@ export class SongPlayer {
 
   /** Call on every display frame: many samples remove the jitter of a single one. */
   sampleClock(): void {
-    if (this.startsAt === null || this.isPaused || this.context.state !== 'running') return
+    if (this.startsAt === null || this.paused || this.context.state !== 'running') return
+    // The audio clock stands still while the device wakes up, up to half a second. Nothing is audible then.
+    const { currentTime } = this.context
+    if (currentTime === this.lastTime) return
+    this.lastTime = currentTime
     const { contextTime = 0, performanceTime = 0 } = this.context.getOutputTimestamp()
     if (contextTime > 0 && performanceTime > 0) {
       this.clock.sample((contextTime - this.startsAt) * 1000, performanceTime)
     } else {
       const latency = this.context.outputLatency || this.context.baseLatency || 0
-      this.clock.sample((this.context.currentTime - latency - this.startsAt) * 1000, performance.now())
+      this.clock.sample((currentTime - latency - this.startsAt) * 1000, performance.now())
     }
   }
 
