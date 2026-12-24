@@ -3,6 +3,8 @@ import { HandFigure, placeJoints } from './hand-figure'
 import { HandInput, type HandFrame, type HandInputStatus } from './hand-input'
 import { showInputStatus } from './input-status'
 import type { Finger, Hand, Point } from './pinch'
+import { drawLanes } from './lanes'
+import { LEAD_TIME } from './note-position'
 import { soundAllowed } from './sound-permission'
 import { loadSong, SongError, SongPlayer, type Song } from './song-player'
 
@@ -13,6 +15,7 @@ const NO_HAND_MS = 1000
 const BUTTON_FINGER: Finger = 'index'
 /** A panel ignores pinches this long, so that one meant for the last note does not press its button. */
 const BUTTON_DELAY_MS = 1000
+const DIFFICULTY = 'easy'
 const SONG_URL = `${import.meta.env.BASE_URL}songs/ode-to-joy.json`
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -22,6 +25,10 @@ const buttons = { ready: $('start'), paused: $('resume'), finished: $('again') }
 const songPanel = $('song')
 const progress = $<HTMLProgressElement>('progress')
 const time = $('time')
+const lanesCanvas = $<HTMLCanvasElement>('lanes')
+const lanesContext = lanesCanvas.getContext('2d')!
+const speedField = $('speed-field')
+const speed = $<HTMLInputElement>('speed')
 const handPanel = $('hand-panel')
 const showHand = $('show-hand')
 const handCanvas = $<HTMLCanvasElement>('hand')
@@ -103,8 +110,9 @@ function showPhase(): void {
   const name = inputReady && song && phase !== 'playing' ? phase : null
   for (const [key, overlay] of Object.entries(overlays)) overlay.hidden = key !== name
   if (name !== (panel?.name ?? null)) panel = name && { name, since: performance.now() }
+  if ((name === 'ready' || name === 'finished') && speedField.parentElement !== overlays[name]) overlays[name].append(speedField)
+  lanesCanvas.hidden = songPanel.hidden = phase !== 'playing' && phase !== 'paused'
   handPanel.hidden = !inputReady
-  songPanel.hidden = phase !== 'playing' && phase !== 'paused'
   $<HTMLButtonElement>('pause').disabled = phase !== 'playing'
 }
 
@@ -182,6 +190,30 @@ function showPosition(playing: SongPlayer): void {
   setText(time, `${clockText(position)} / ${clockText(progress.max)}`)
 }
 
+/** Sizes a canvas to its place on the page, sharp on every display. */
+function fitCanvas(canvas: HTMLCanvasElement): void {
+  canvas.width = Math.round(canvas.clientWidth * devicePixelRatio)
+  canvas.height = Math.round(canvas.clientHeight * devicePixelRatio)
+}
+
+function drawSong(): void {
+  if (!song || !player) return
+  const scale = devicePixelRatio
+  lanesContext.setTransform(scale, 0, 0, scale, 0, 0)
+  drawLanes(
+    lanesContext,
+    { notes: song.chart.difficulties[DIFFICULTY]!, songTime: player.toSongTime(performance.now()), leadMs: speed.valueAsNumber * 1000, pinched },
+    lanesCanvas.width / scale,
+    lanesCanvas.height / scale,
+  )
+}
+
+function showSpeed(): void {
+  const seconds = speed.valueAsNumber.toFixed(1)
+  $('speed-value').textContent = `${seconds} s`
+  speed.setAttribute('aria-valuetext', `Notes are visible for ${seconds} seconds`)
+}
+
 function clockText(seconds: number): string {
   const whole = Math.floor(seconds)
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
@@ -192,6 +224,7 @@ function tick(): void {
   if (!player) return
   player.sampleClock()
   showPosition(player)
+  drawSong()
   if (player.toSongTime(performance.now()) >= player.durationMs) finishSong('finished')
 }
 
@@ -203,10 +236,17 @@ function setText(element: HTMLElement, text: string): void {
 }
 
 new ResizeObserver(() => {
-  handCanvas.width = Math.round(handCanvas.clientWidth * devicePixelRatio)
-  handCanvas.height = Math.round(handCanvas.clientHeight * devicePixelRatio)
+  fitCanvas(handCanvas)
   drawHand()
 }).observe(handCanvas)
+new ResizeObserver(() => {
+  fitCanvas(lanesCanvas)
+  drawSong()
+}).observe(lanesCanvas)
+
+Object.assign(speed, { min: LEAD_TIME.min, max: LEAD_TIME.max, step: 0.1, value: LEAD_TIME.default })
+speed.addEventListener('input', showSpeed)
+showSpeed()
 
 $('start').addEventListener('click', () => void startSong())
 $('again').addEventListener('click', () => void startSong())

@@ -27,14 +27,23 @@
           <button id="pause" type="button">Pause</button>
         </div>
       </section>
-      <section class="stage">
+      <section class="stage" aria-label="Lanes">
+        <canvas id="lanes" hidden></canvas>
         <div id="message" class="message" role="status"></div>
         <div id="ready" class="message" hidden>
           <p id="ready-title" class="lead"></p>
-          <p class="detail">Hold up your right hand. Touch your thumb to a finger to play its note.</p>
+          <p class="detail">Hold up your right hand. Touch your thumb to a finger when its note reaches the line.</p>
           <button id="start" type="button" class="primary">Start</button>
           <p class="detail pinch-hint" hidden>or pinch your right index finger</p>
           <p id="sound-hint" class="detail" hidden>Click anywhere once, and you can also start by pinching.</p>
+        </div>
+        <!-- Shown on whichever panel starts the song. -->
+        <div id="speed-field" class="speed">
+          <label for="speed">Note speed</label>
+          <output id="speed-value" for="speed"></output>
+          <input id="speed" type="range" />
+          <span>Slower</span>
+          <span>Faster</span>
         </div>
         <div id="paused" class="message" hidden>
           <p class="lead">Paused</p>

@@ -16,7 +16,8 @@ progress::-webkit-progress-value { background: var(--text); }
 progress::-moz-progress-bar { background: var(--text); }
 
 .stage { grid-column: 2; grid-row: 1; position: relative; background: var(--panel); border-radius: 8px; }
-.message { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; font-size: 16px; }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; }
+.message { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; font-size: 16px; border-radius: inherit; background: color-mix(in srgb, var(--panel) 93%, transparent); }
 .message:empty { display: none; }
 .message p { max-width: 40ch; text-wrap: balance; }
 /* The song's own problems, one line each. */
@@ -26,6 +27,11 @@ progress::-moz-progress-bar { background: var(--text); }
 .message .lead { font-size: 24px; font-weight: 600; }
 .message button { padding: 8px 16px; }
 .message .detail { color: var(--muted); }
+.speed { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; width: 240px; margin-top: 20px; font-size: 14px; text-align: left; }
+.speed output { font-variant-numeric: tabular-nums; }
+.speed span { color: var(--muted); font-size: 12px; }
+/* The value is how long a note is visible, so faster is the lower end. Right to left puts it on the right. */
+.speed input { grid-column: 1 / -1; width: 100%; margin: 4px 0; direction: rtl; accent-color: var(--text); }
 /* The dot has the colour the index fingertip lights up in. */
 .pinch-hint::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: #22c55e; }
 

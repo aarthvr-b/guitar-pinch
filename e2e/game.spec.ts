@@ -96,6 +96,64 @@ test('an index pinch presses the button on screen, once the page may make sound'
   await expect(page.getByText('Paused')).toBeHidden()
 })
 
+/** Heights at which a lane has a note, from the note's white border on both sides of its middle. In fractions of the canvas. */
+const noteHeights = (page: Page) => page.locator('#lanes').evaluate((element) => {
+  const canvas = element as HTMLCanvasElement
+  const { width, height } = canvas
+  const found: number[] = []
+  for (let lane = 0; lane < 4; lane++) {
+    const { data } = canvas.getContext('2d')!.getImageData(Math.round((lane + 0.5) * width / 4), 0, 1, Math.round(height * 0.8))
+    const white: number[] = []
+    for (let y = 0; y < data.length / 4; y++) if (data[y * 4]! > 250 && data[y * 4 + 1]! > 250 && data[y * 4 + 2]! > 250) white.push(y / height)
+    if (white.length > 0) found.push(white.reduce((a, b) => a + b) / white.length)
+  }
+  return found
+})
+
+test('notes fall at the chosen speed, stop while paused, and lanes light up', async ({ page }) => {
+  await openGame(page)
+  const speed = page.getByRole('slider', { name: 'Note speed' })
+  await expect(speed).toHaveValue('1.5')
+  await speed.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(speed).toHaveValue('1.4')
+  await speed.fill('2.5')
+  await expect(page.locator('#speed-value')).toHaveText('2.5 s')
+  await page.getByRole('button', { name: 'Start' }).click()
+
+  // The first note is due at 2.4 s. With 2.5 s of lead time it is about halfway at 1.2 s.
+  await expect.poll(() => progress(page), { intervals: [30] }).toBeGreaterThan(1.1)
+  await page.evaluate(() => document.getElementById('pause')!.click())
+  const at = await progress(page)
+  await page.waitForTimeout(100)
+  const heights = await noteHeights(page)
+  expect(heights.length).toBeGreaterThan(0)
+  const { height } = (await page.locator('#lanes').boundingBox())!
+  expect(Math.abs(heights[0]! * height - ((1 - (2.4 - at) / 2.5) * (height - 72 + 13) - 13))).toBeLessThan(3)
+  await page.waitForTimeout(500)
+  expect(await noteHeights(page)).toEqual(heights)
+  await page.screenshot({ path: 'test-results/lanes-paused.png' })
+  await page.evaluate(() => document.getElementById('resume')!.click())
+
+  const lane = (i: number) => page.locator('#lanes').evaluate((element, i) => {
+    const canvas = element as HTMLCanvasElement
+    return canvas.getContext('2d')!.getImageData((i + 0.05) * canvas.width / 4, canvas.height * 0.7, 1, 1).data[3]!
+  }, i)
+  for (const [i, finger] of (['index', 'middle', 'ring', 'pinky'] as const).entries()) {
+    expect(await lane(i)).toBe(0)
+    await page.evaluate((f) => { window.fakePinch = f }, finger)
+    await expect.poll(() => lane(i)).toBeGreaterThan(20)
+    await page.screenshot({ path: `test-results/lanes-${finger}.png` })
+    await page.evaluate(() => { window.fakePinch = 'none' })
+    await expect.poll(() => lane(i)).toBe(0)
+  }
+  for (const [width, height] of [[1024, 640], [1920, 1080], [600, 800]] as const) {
+    await page.setViewportSize({ width, height })
+    await page.waitForTimeout(200)
+    await page.screenshot({ path: `test-results/lanes-${width}x${height}.png` })
+  }
+})
+
 for (const [name, text] of [
   ['NotAllowedError', 'Camera access is blocked'],
   ['NotFoundError', 'No camera found'],
